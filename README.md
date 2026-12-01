@@ -11,9 +11,8 @@ emulation. The box64 engine that ValDroid started with is still there as a fallb
 >
 > \* Downloading from Steam needs the **Steam mobile app with Steam Guard turned on**. You enter your
 > Steam login in ValDroid, it goes straight to Steam's servers, and you **approve the sign-in in the
-> Steam mobile app** — the authorisation itself happens there. ValDroid only receives Steam's
-> permission to download the game and to use Steam Cloud; the permission is kept in memory for the
-> session.
+> Steam mobile app** — the authorisation itself happens there. You can enable **Remember Steam
+> sign-in** to reuse an encrypted Steam session for game downloads and Steam Cloud on this device.
 
 > [!TIP]
 > ValDroid works best with **Valheim 1.0.15 or newer**. Older builds may show problems that are
@@ -30,7 +29,7 @@ emulation. The box64 engine that ValDroid started with is still there as a fallb
 > ValDroid has appeared on pirate APK sites, repacked together with the game. In a repack the code
 > can be changed: nobody told me about it, and I don't know how or into what it was changed. This
 > matters most for your **Steam login**, which ValDroid asks for crossplay, achievements and the
-> Steam download. The real app uses it only to sign in to Steam and never stores it.
+> Steam download. The real app sends your password only to Steam and never stores it.
 > Repacked launchers are not supported.
 
 Get ValDroid only from the [Releases page](https://github.com/udarmolota/ValDroid/releases). Since
@@ -102,8 +101,10 @@ you choose which to keep; nothing is deleted.
 On the PC, Valheim keeps the cloud **per world and per character**: move a save to the cloud in the
 game's own menu first, or it won't be there.
 
-Needs the **Steam mobile app with Steam Guard on**: you approve the sign-in there. ValDroid stores
-none of your Steam data — only an access token for that one connection, kept in memory.
+Approve the first sign-in in the **Steam mobile app with Steam Guard on**. If you choose to remember
+it, the session is encrypted with Android Keystore and shared with the download screen. Use
+**Forget Steam sign-in** on either screen to remove it from the device. If Steam expires or revokes
+the session, sign in again.
 
 ## Device compatibility
 

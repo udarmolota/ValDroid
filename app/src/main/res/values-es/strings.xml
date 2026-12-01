@@ -25,7 +25,7 @@
     <string name="reverse_landscape_label">Girar la imagen (180°)</string>
     <string name="nav_cloud_saves">Partidas en Steam Cloud</string>
     <string name="cloud_saves_title">Partidas en Steam Cloud</string>
-    <string name="cloud_saves_hint">Si también juegas a Valheim en un PC a través de Steam, tus partidas se sincronizan con Steam Cloud: aquí puedes traerlas al teléfono.\n\nEl inicio de sesión se confirma en la app Steam Mobile: debes haber entrado en ella al menos una vez y tener Steam Guard activado. Al pulsar el botón, Steam envía allí una solicitud de aprobación. La contraseña va directa a Steam y nunca se guarda aquí.</string>
+    <string name="cloud_saves_hint">Transfiere tus partidas de Valheim entre el teléfono y Steam Cloud. Puedes usar la misma sesión guardada que para las descargas del juego.</string>
     <string name="cloud_saves_user">Usuario de Steam</string>
     <string name="cloud_saves_pass">Contraseña de Steam</string>
     <string name="cloud_saves_instance">Copiar las partidas en</string>
@@ -228,7 +228,14 @@ En la nube: %2$s
     <string name="download_instance_hint">Nombre de la instancia (p. ej. Valheim)</string>
     <string name="download_user_hint">Usuario de Steam</string>
     <string name="download_pass_hint">Contraseña de Steam</string>
-    <string name="download_login_note">Tus datos se envían a Steam (igual que hace DepotDownloader) y NO se guardan. Aprueba el inicio de sesión en tu app Steam Mobile, o escribe el código de Steam Guard cuando se te pida.</string>
+    <string name="download_login_note">Aprueba el primer inicio de sesión en Steam Mobile o introduce el código de Steam Guard cuando se te pida. Si eliges recordarla, ValDroid guarda una sesión cifrada para descargas y Steam Cloud. Tu contraseña no se guarda.</string>
+    <string name="steam_session_remember">Recordar el inicio de sesión de Steam</string>
+    <string name="steam_session_account">Cuenta de Steam guardada: %1$s</string>
+    <string name="steam_session_forget">Olvidar el inicio de sesión de Steam</string>
+    <string name="steam_session_saved">Se guardó el inicio de sesión de Steam en este dispositivo.</string>
+    <string name="steam_session_save_failed">Se inició sesión, pero no se pudo guardar.</string>
+    <string name="steam_session_forget_failed">No se pudo eliminar el inicio de sesión guardado. Vuelve a intentarlo.</string>
+    <string name="steam_session_sign_in_again">La sesión guardada ya no está disponible. Vuelve a iniciar sesión y confirma con Steam Guard.</string>
 
     <string name="new_instance_with_dlc">%1$s\n+ DLC: %2$d</string>
 

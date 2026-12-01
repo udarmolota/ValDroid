@@ -22,7 +22,7 @@
     <string name="reverse_landscape_label">Поворот экрана на 180°</string>
     <string name="nav_cloud_saves">Сейвы из Steam Cloud</string>
     <string name="cloud_saves_title">Сейвы из Steam Cloud</string>
-    <string name="cloud_saves_hint">Если ты играешь в Valheim ещё и на ПК через Steam, твои сейвы синхронизируются в Steam Cloud — здесь их можно забрать на телефон.\n\nВход подтверждается через приложение Steam Mobile: в него нужно хотя бы раз войти и включить в нём Steam Guard. После нажатия кнопки Steam пришлёт туда запрос на подтверждение. Пароль уходит напрямую в Steam и здесь нигде не сохраняется.</string>
+    <string name="cloud_saves_hint">Переноси сохранения Valheim между телефоном и Steam Cloud. Можно использовать тот же сохранённый вход в Steam, что и для загрузки игры.</string>
     <string name="cloud_saves_user">Логин Steam</string>
     <string name="cloud_saves_pass">Пароль Steam</string>
     <string name="cloud_saves_instance">Скопировать сейвы в</string>
@@ -225,7 +225,14 @@
     <string name="download_instance_hint">Имя инстанса (например, Valheim)</string>
     <string name="download_user_hint">Логин Steam</string>
     <string name="download_pass_hint">Пароль Steam</string>
-    <string name="download_login_note">Логин отправляется в Steam (так же, как это делает DepotDownloader) и НЕ сохраняется. Подтвердите вход в приложении Steam Mobile или введите код Steam Guard, когда попросят.</string>
+    <string name="download_login_note">Первый вход подтверди в Steam Mobile или введи код Steam Guard. Если попросишь запомнить вход, ValDroid сохранит зашифрованную сессию для загрузки игры и Steam Cloud. Пароль не сохраняется.</string>
+    <string name="steam_session_remember">Запомнить вход в Steam</string>
+    <string name="steam_session_account">Сохранённый аккаунт Steam: %1$s</string>
+    <string name="steam_session_forget">Забыть вход в Steam</string>
+    <string name="steam_session_saved">Вход в Steam сохранён на этом устройстве.</string>
+    <string name="steam_session_save_failed">Вход выполнен, но сохранить сессию не удалось.</string>
+    <string name="steam_session_forget_failed">Не удалось удалить сохранённый вход в Steam. Попробуй ещё раз.</string>
+    <string name="steam_session_sign_in_again">Сохранённый вход в Steam больше недоступен. Войди заново и подтверди вход в Steam Guard.</string>
 
     <string name="new_instance_with_dlc">%1$s\n+ DLC: %2$d</string>
     <string name="download_manifest_hint">Дополнительно: ID манифеста (пусто = по галочке ниже)</string>

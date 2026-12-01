@@ -23,7 +23,7 @@
     <string name="reverse_landscape_label">Rotate screen 180°</string>
     <string name="nav_cloud_saves">Steam Cloud saves</string>
     <string name="cloud_saves_title">Steam Cloud saves</string>
-    <string name="cloud_saves_hint">If you also play Valheim on a PC through Steam, your saves are synced to Steam Cloud — this pulls them onto the phone.\n\nSigning in is confirmed through the Steam Mobile app: you must have signed into it at least once and turned Steam Guard on there. When you tap the button, Steam sends an approval request to that app. The password goes straight to Steam and is never stored here.</string>
+    <string name="cloud_saves_hint">Move your Valheim saves between your phone and Steam Cloud. You can use the same saved Steam sign-in as for game downloads.</string>
     <string name="cloud_saves_user">Steam username</string>
     <string name="cloud_saves_pass">Steam password</string>
     <string name="cloud_saves_instance">Copy the saves into</string>
@@ -246,7 +246,14 @@ In the cloud: %2$s
     <string name="download_instance_hint">Instance name (e.g. Valheim)</string>
     <string name="download_user_hint">Steam username</string>
     <string name="download_pass_hint">Steam password</string>
-    <string name="download_login_note">Your login is sent to Steam (the same way DepotDownloader works) and is NOT stored. Approve the sign-in in your Steam Mobile app, or enter the Steam Guard code when asked.</string>
+    <string name="download_login_note">Approve your first sign-in in Steam Mobile, or enter the Steam Guard code when asked. If you opt in, ValDroid saves an encrypted Steam session for downloads and Steam Cloud. Your password is never saved.</string>
+    <string name="steam_session_remember">Remember Steam sign-in</string>
+    <string name="steam_session_account">Saved Steam account: %1$s</string>
+    <string name="steam_session_forget">Forget Steam sign-in</string>
+    <string name="steam_session_saved">Steam sign-in saved on this device.</string>
+    <string name="steam_session_save_failed">Signed in, but the session was not saved.</string>
+    <string name="steam_session_forget_failed">Could not remove the saved Steam sign-in. Try again.</string>
+    <string name="steam_session_sign_in_again">The saved Steam sign-in is no longer available. Sign in again and confirm with Steam Guard.</string>
 
     <!-- GOG sign-in. Deliberately NOT the Steam wording: a WebView login cannot work without
          leaving cookies in this app\'s store, so promising that nothing is kept would be false. -->
