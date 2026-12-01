@@ -6,8 +6,8 @@
 # (settings.gradle.kts).
 #
 # usage: prepare_unity_module.sh <android-support.pkg>
-#   <android-support.pkg>   UnitySetup-Android-Support-for-Editor-6000.0.75f1.pkg (macOS package,
-#                           https://download.unity3d.com/download_unity/26349cd2a5c8/MacEditorTargetInstaller/)
+#   <android-support.pkg>   UnitySetup-Android-Support-for-Editor-<version>.pkg (macOS package).
+#                           Supported: 6000.0.75f1, 6000.0.85f2 (experimental, tested with Valheim 1.0.32).
 # environment: CSC and MONO_API for building the bridge (see build_bridge.sh); PYTHON, TAR optional.
 #
 # Result:

@@ -21,7 +21,7 @@ USAGE="usage: build_bridge.sh <unity-managed-dir> <out-dir>"
 UNITY=${1:?$USAGE}
 OUT=${2:?$USAGE}
 : "${CSC:?set CSC to the C# compiler command}"
-: "${MONO_API:?set MONO_API to Mono's framework assemblies (tools/unity-native/monoref/4.5)}"
+: "${MONO_API:?set MONO_API to the Mono framework assemblies (tools/unity-native/monoref/4.5)}"
 HERE=$(cd "$(dirname "$0")" && pwd)
 INPUTSYSTEM_VERSION=1.19.0
 INPUTSYSTEM_URL=https://download.packages.unity.com/com.unity.inputsystem/-/com.unity.inputsystem-$INPUTSYSTEM_VERSION.tgz

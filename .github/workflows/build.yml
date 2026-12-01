@@ -6,6 +6,11 @@ on:
   pull_request:
     branches: [ main, master ]
   workflow_dispatch:
+    inputs:
+      experimental_unity_85f2:
+        description: Build with Unity 6000.0.85f2 to test newer Valheim builds (e.g. 1.0.32)
+        type: boolean
+        default: false
 
 jobs:
   build:
@@ -48,32 +53,49 @@ jobs:
           sdkmanager "ndk;27.0.12077973" "cmake;3.22.1"
           echo "NDK_HOME=$ANDROID_SDK_ROOT/ndk/27.0.12077973" >> $GITHUB_ENV
 
-      # Native engine (experimental): built only when the repository variable NATIVE_ENGINE is "true".
+      # Native engine (experimental): enable via NATIVE_ENGINE or the manual 85f2 test option.
       # Unity's Android player comes straight from Unity's download server; it is unpacked and patched,
       # and the rest is generated or built from source (the bridge with Mono's C# compiler, against
       # Input System sources from Unity's package registry): tools/unity-native/prepare_unity_module.sh.
       # No Unity file is stored in this repository.
+      - name: Select Unity Android Support
+        if: vars.NATIVE_ENGINE == 'true' || inputs.experimental_unity_85f2
+        id: unity_android
+        env:
+          EXPERIMENTAL_UNITY_85F2: ${{ inputs.experimental_unity_85f2 }}
+        run: |
+          if [ "$EXPERIMENTAL_UNITY_85F2" = "true" ]; then
+            echo "version=6000.0.85f2" >> "$GITHUB_OUTPUT"
+            echo "changeset=b028303d8e7d" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=6000.0.75f1" >> "$GITHUB_OUTPUT"
+            echo "changeset=26349cd2a5c8" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Cache Unity Android Support package
-        if: vars.NATIVE_ENGINE == 'true'
+        if: vars.NATIVE_ENGINE == 'true' || inputs.experimental_unity_85f2
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/unity-android-support.pkg
-          key: unity-android-support-6000.0.75f1-26349cd2a5c8
+          key: unity-android-support-${{ steps.unity_android.outputs.version }}-${{ steps.unity_android.outputs.changeset }}
 
       - name: Cache PlayFab Party release
-        if: vars.NATIVE_ENGINE == 'true'
+        if: vars.NATIVE_ENGINE == 'true' || inputs.experimental_unity_85f2
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/playfab-party-android.zip
           key: playfab-party-android-1.10.17
 
       - name: Prepare the native engine module
-        if: vars.NATIVE_ENGINE == 'true'
+        if: vars.NATIVE_ENGINE == 'true' || inputs.experimental_unity_85f2
+        env:
+          UNITY_VERSION: ${{ steps.unity_android.outputs.version }}
+          UNITY_CHANGESET: ${{ steps.unity_android.outputs.changeset }}
         run: |
           set -euo pipefail
           PKG="$RUNNER_TEMP/unity-android-support.pkg"
           [ -f "$PKG" ] || curl -fL --retry 3 -o "$PKG" \
-            "https://download.unity3d.com/download_unity/26349cd2a5c8/MacEditorTargetInstaller/UnitySetup-Android-Support-for-Editor-6000.0.75f1.pkg"
+            "https://download.unity3d.com/download_unity/$UNITY_CHANGESET/MacEditorTargetInstaller/UnitySetup-Android-Support-for-Editor-$UNITY_VERSION.pkg"
           PARTY_ZIP="$RUNNER_TEMP/playfab-party-android.zip"
           [ -f "$PARTY_ZIP" ] || curl -fL --retry 3 -o "$PARTY_ZIP" \
             "https://github.com/PlayFab/PlayFabParty/releases/download/v1.10.17/PlayFabParty.Android.Release.zip"
@@ -102,11 +124,13 @@ jobs:
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: valdroid-debug-${{ steps.app_version.outputs.name }}
-          path: app/build/outputs/apk/debug/valdroid-debug-${{ steps.app_version.outputs.name }}.apk
+          name: valdroid-debug-${{ steps.app_version.outputs.name }}${{ inputs.experimental_unity_85f2 && '-unity-85f2' || '' }}
+          path: app/build/outputs/apk/debug/valdroid-debug-${{ steps.app_version.outputs.name }}${{ (vars.NATIVE_ENGINE == 'true' || inputs.experimental_unity_85f2) && '-native' || '' }}.apk
+          if-no-files-found: error
           retention-days: 30
 
       - name: Build Release APK
+        if: ${{ !inputs.experimental_unity_85f2 }}
         run: ./gradlew assembleRelease
         env:
           ANDROID_NDK_HOME: ${{ env.NDK_HOME }}
@@ -114,7 +138,7 @@ jobs:
       # The release key, with the lineage from the old AOSP test key, so a release installs over any
       # earlier one (Android 9+, hence rotation from SDK 28). Pull requests get no secrets: unsigned.
       - name: Sign Release APK
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && !inputs.experimental_unity_85f2
         env:
           SIGNING_KEY_BASE64: ${{ secrets.SIGNING_KEY_BASE64 }}
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
@@ -133,6 +157,7 @@ jobs:
           "$BT/apksigner" verify --print-certs --min-sdk-version 30 "$APK"
 
       - name: Upload Release APK
+        if: ${{ !inputs.experimental_unity_85f2 }}
         uses: actions/upload-artifact@v4
         with:
           name: valdroid-release-${{ steps.app_version.outputs.name }}
