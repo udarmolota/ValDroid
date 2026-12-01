@@ -20,11 +20,11 @@ import androidx.fragment.app.Fragment;
 
 import com.google.android.material.button.MaterialButtonToggleGroup;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
-import com.google.android.material.textfield.TextInputEditText;
 import com.valdroid.AppStorage;
 import com.valdroid.R;
 import com.valdroid.SteamCloudSpike;
 import com.valdroid.SteamDownloadSpike;
+import com.valdroid.SteamLogin;
 import com.valdroid.game.GameInstance;
 import com.valdroid.game.GameInstanceManager;
 
@@ -37,8 +37,7 @@ import java.util.concurrent.CompletableFuture;
 
 /**
  * Steam Cloud saves — move saves between an instance on the phone and the copy Steam keeps in sync
- * with a PC. Sits beside "Steam Downloads" in the drawer and shares its session model: credentials
- * plus a Steam-Mobile approval, token in memory only, never stored.
+ * with a PC. Shares the optional remembered Steam session with the game downloader.
  *
  * Deliberately NO per-file picking. Getting saves fetches everything in one connection into a scratch
  * folder and then hangs up; only afterwards — offline, unhurried — are the saves moved into place,
@@ -55,7 +54,8 @@ public class CloudSavesFragment extends Fragment {
 
     private final Handler ui = new Handler(Looper.getMainLooper());
 
-    private TextInputEditText etUser, etPass;
+    private SteamLoginPanel steamLogin;
+    private MaterialButtonToggleGroup direction;
     private Spinner spInstance;
     private Button btnGo;
     private TextView goNote, log;
@@ -75,8 +75,7 @@ public class CloudSavesFragment extends Fragment {
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
 
-        etUser = view.findViewById(R.id.et_cloud_user);
-        etPass = view.findViewById(R.id.et_cloud_pass);
+        steamLogin = new SteamLoginPanel(view);
         spInstance = view.findViewById(R.id.sp_cloud_instance);
         btnGo = view.findViewById(R.id.btn_cloud_go);
         goNote = view.findViewById(R.id.tv_cloud_go_note);
@@ -97,9 +96,9 @@ public class CloudSavesFragment extends Fragment {
         // With exactly one instance there is no wrong game to pick, so select it up front.
         if (instances.size() == 1) spInstance.setSelection(1);
 
-        MaterialButtonToggleGroup toggle = view.findViewById(R.id.toggle_cloud_dir);
-        toggle.check(R.id.btn_dir_pull);
-        toggle.addOnButtonCheckedListener((g, checkedId, isChecked) -> {
+        direction = view.findViewById(R.id.toggle_cloud_dir);
+        direction.check(R.id.btn_dir_pull);
+        direction.addOnButtonCheckedListener((g, checkedId, isChecked) -> {
             if (!isChecked) return;
             pullDirection = (checkedId == R.id.btn_dir_pull);
             btnGo.setText(pullDirection ? R.string.cloud_saves_pull : R.string.cloud_saves_push);
@@ -107,6 +106,16 @@ public class CloudSavesFragment extends Fragment {
         });
         btnGo.setEnabled(true);
         btnGo.setOnClickListener(v -> onGo());
+    }
+
+    @Override public void onResume() {
+        super.onResume();
+        if (steamLogin != null) steamLogin.refresh();
+    }
+
+    @Override public void onDestroyView() {
+        steamLogin = null;
+        super.onDestroyView();
     }
 
     private GameInstance chosenInstance() {
@@ -130,7 +139,8 @@ public class CloudSavesFragment extends Fragment {
 
     /** Scratch folder the cloud copy lands in before anything touches the real saves. */
     private File pullTempDir(GameInstance gi) {
-        return new File(AppStorage.requireSingleton().getCachePath(), "cloud_pull/" + gi.getName());
+        return new File(AppStorage.requireSingleton().getCachePath(),
+                "cloud_pull/" + gi.getName() + "/" + java.util.UUID.randomUUID());
     }
 
     private void onGo() {
@@ -139,28 +149,29 @@ public class CloudSavesFragment extends Fragment {
             Toast.makeText(requireContext(), R.string.choose_instance_first, Toast.LENGTH_SHORT).show();
             return;
         }
-        String u = text(etUser), p = text(etPass);
-        if (u.isEmpty() || p.isEmpty()) {
-            Toast.makeText(requireContext(), R.string.cloud_saves_need_login, Toast.LENGTH_SHORT).show();
-            return;
-        }
+        SteamLogin login = steamLogin.takeLogin();
+        if (login == null) return;
         busy(true);
         log.setText("");
         if (pullDirection) {
             final File temp = pullTempDir(gi);
             appendLog(getString(R.string.cloud_saves_log_connecting));
-            new Thread(SteamCloudSpike.forPull(u, p, APP_ID, temp, savesDirOf(gi), new Callbacks() {
+            new Thread(SteamCloudSpike.forPull(login, APP_ID, temp, savesDirOf(gi), new Callbacks() {
                 @Override public void onDone(String message) {
                     ui.post(() -> {
                         appendLog("— " + message);
-                        // Connection is closed by now: place the files at leisure.
-                        placeAll(temp, savesDirOf(gi));
+                        if (steamLogin == null || cloudAccount == null) {
+                            SteamCloudSpike.deleteRecursive(temp);
+                            busy(false);
+                        } else {
+                            placeAll(temp, gi, cloudAccount);
+                        }
                     });
                 }
             }), "CloudSavesPull").start();
         } else {
             appendLog(getString(R.string.cloud_saves_log_connecting));
-            new Thread(SteamCloudSpike.forPush(u, p, APP_ID, gi.getName(), new Callbacks()),
+            new Thread(SteamCloudSpike.forPush(login, APP_ID, gi.getName(), new Callbacks()),
                     "CloudSavesPush").start();
         }
     }
@@ -201,11 +212,13 @@ public class CloudSavesFragment extends Fragment {
     }
 
     /** Move every downloaded save into place, asking only where it already exists. */
-    private void placeAll(File temp, File savesDir) {
+    private void placeAll(File temp, GameInstance gi, String cloudAccount) {
+        File savesDir = savesDirOf(gi);
         List<Object> pending = collectPulled(temp);
-        if (pending.isEmpty()) { busy(false); return; }
+        if (pending.isEmpty()) { SteamCloudSpike.deleteRecursive(temp); busy(false); return; }
         if (!savesDir.isDirectory() && !savesDir.mkdirs()) {
             appendLog("Cannot create " + savesDir);
+            SteamCloudSpike.deleteRecursive(temp);
             busy(false);
             return;
         }
@@ -216,32 +229,31 @@ public class CloudSavesFragment extends Fragment {
         int migrated = SteamCloudSpike.migrateMisplaced(savesDir);
         if (migrated > 0) appendLog(getString(R.string.cloud_saves_migrated, migrated));
         // Worlds and characters go to different folders; destDirFor creates whichever is needed.
-        GameInstance gi = chosenInstance();
-        placeNext(pending, 0, savesDir,
-                gi == null ? null : com.valdroid.CloudSyncState.load(gi.getName()),
-                new int[]{0, 0});   // {copied, kept}
+        placeNext(pending, 0, savesDir, com.valdroid.CloudSyncState.load(gi.getName(), cloudAccount),
+                new int[]{0, 0}, temp);   // {copied, kept}
     }
 
     /** One unit at a time, because a clash needs an answer before the next one is touched. */
     private void placeNext(List<Object> pending, int i, File savesDir,
-                           com.valdroid.CloudSyncState state, int[] tally) {
-        if (!isAdded()) return;
+                           com.valdroid.CloudSyncState state, int[] tally, File temp) {
+        if (steamLogin == null) { SteamCloudSpike.deleteRecursive(temp); return; }
         if (i >= pending.size()) {
             if (state != null) state.save();   // record what now matches the cloud
+            SteamCloudSpike.deleteRecursive(temp);
             appendLog(getString(R.string.cloud_saves_place_done, tally[0], tally[1]));
             busy(false);
             return;
         }
         if (pending.get(i) instanceof WorldUnit) {
             placeWorld((WorldUnit) pending.get(i), savesDir, state, tally,
-                    () -> placeNext(pending, i + 1, savesDir, state, tally));
+                    () -> placeNext(pending, i + 1, savesDir, state, tally, temp));
             return;
         }
         File src = (File) pending.get(i);
         File dest = new File(destDirFor(savesDir, src.getName()), src.getName());
         if (!dest.exists()) {
             copyInto(src, dest, tally, state);
-            placeNext(pending, i + 1, savesDir, state, tally);
+            placeNext(pending, i + 1, savesDir, state, tally, temp);
             return;
         }
         // Same name on both sides — show both dates and let the user decide, like Steam does.
@@ -256,7 +268,7 @@ public class CloudSavesFragment extends Fragment {
                 .setCancelable(false)
                 .setPositiveButton(R.string.cloud_saves_clash_replace, (d, w) -> {
                     copyInto(src, dest, tally, state);
-                    placeNext(pending, i + 1, savesDir, state, tally);
+                    placeNext(pending, i + 1, savesDir, state, tally, temp);
                 })
                 .setNegativeButton(R.string.cloud_saves_clash_keep, (d, w) -> {
                     // Sides deliberately left different — drop any record, so this name is not
@@ -264,13 +276,13 @@ public class CloudSavesFragment extends Fragment {
                     if (state != null) state.forget(src.getName());
                     appendLog(getString(R.string.cloud_saves_log_kept, src.getName()));
                     tally[1]++;
-                    placeNext(pending, i + 1, savesDir, state, tally);
+                    placeNext(pending, i + 1, savesDir, state, tally, temp);
                 })
                 .setNeutralButton(R.string.cloud_saves_clash_both, (d, w) -> {
                     // The cloud copy lands under a new name, so neither name matches the cloud now.
                     if (state != null) state.forget(src.getName());
                     copyInto(src, uniqueName(destDirFor(savesDir, src.getName()), src.getName()), tally, null);
-                    placeNext(pending, i + 1, savesDir, state, tally);
+                    placeNext(pending, i + 1, savesDir, state, tally, temp);
                 })
                 .show();
     }
@@ -412,6 +424,8 @@ public class CloudSavesFragment extends Fragment {
     // ===== shared Steam plumbing =====
 
     private class Callbacks implements SteamCloudSpike.CloudListener {
+        volatile String cloudAccount;
+        @Override public void onCloudAccount(String steamId) { cloudAccount = steamId; }
         @Override public void onFileList(List<SteamCloudSpike.CloudFile> files) { /* unused */ }
 
         /** Sending would overwrite these on the PC — ask once, naming them with both dates. */
@@ -479,19 +493,21 @@ public class CloudSavesFragment extends Fragment {
     }
 
     private void busy(boolean b) {
+        if (steamLogin != null) {
+            progress.setVisibility(b ? View.VISIBLE : View.GONE);
+            btnGo.setEnabled(!b);
+            spInstance.setEnabled(!b);
+            for (int i = 0; i < direction.getChildCount(); i++) direction.getChildAt(i).setEnabled(!b);
+            steamLogin.setEnabled(!b);
+            if (!b) steamLogin.refresh();
+        }
         if (!isAdded()) return;
-        progress.setVisibility(b ? View.VISIBLE : View.GONE);
-        btnGo.setEnabled(!b);
         // Hold the process at foreground-service priority for the whole operation. Android freezes a
         // backgrounded app and kills its Steam connection mid-transfer — the failure the game
         // downloader already hit — and signing in deliberately sends the user to Steam Mobile.
         android.content.Context appCtx = requireContext().getApplicationContext();
         if (b) com.valdroid.DownloadKeepAliveService.start(appCtx, getString(R.string.cloud_saves_keepalive));
         else com.valdroid.DownloadKeepAliveService.stop(appCtx);
-    }
-
-    private String text(TextInputEditText e) {
-        return e.getText() == null ? "" : e.getText().toString().trim();
     }
 
     private String fmtDate(long ms) {

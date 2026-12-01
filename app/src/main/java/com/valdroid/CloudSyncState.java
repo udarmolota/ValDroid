@@ -8,7 +8,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * What this instance last had in sync with Steam Cloud — one small json per instance.
+ * What this instance last had in sync with Steam Cloud — one small JSON per instance and Steam account.
  *
  * It exists to answer a question that is otherwise UNANSWERABLE: a save that is in the cloud but not
  * in this instance's Saves/ folder can mean two opposite things.
@@ -27,7 +27,6 @@ import java.util.Set;
 public final class CloudSyncState {
 
     private static final String TAG = "ValDroid/CloudSync";
-    private static final String FILE = "rd_cloud_sync.json";
 
     /**
      * Save path -> SHA-1 (hex) of the copy that both sides agreed on at the last sync.
@@ -46,8 +45,11 @@ public final class CloudSyncState {
     }
 
     /** Read the record for an instance (an empty one if there is none yet, or it is unreadable). */
-    public static CloudSyncState load(String instanceName) {
-        File f = new File(AppStorage.requireSingleton().getInstanceDir(instanceName), FILE);
+    public static CloudSyncState load(String instanceName, String steamId) {
+        if (steamId == null || !steamId.matches("[0-9]{1,20}")) throw new IllegalArgumentException("Steam ID required");
+        // The legacy record has no account identity. Never use it to infer cloud deletions.
+        File f = new File(AppStorage.requireSingleton().getInstanceDir(instanceName),
+                "rd_cloud_sync_" + steamId + ".json");
         Map<String, String> m = new HashMap<>();
         if (f.isFile()) {
             try (java.io.Reader r = new java.io.InputStreamReader(

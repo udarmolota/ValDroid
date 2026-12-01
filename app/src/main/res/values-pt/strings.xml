@@ -27,7 +27,7 @@
     <string name="reverse_landscape_label">Girar a imagem (180°)</string>
     <string name="nav_cloud_saves">Jogos salvos na Steam Cloud</string>
     <string name="cloud_saves_title">Jogos salvos na Steam Cloud</string>
-    <string name="cloud_saves_hint">Se você também joga Valheim no PC pela Steam, seus saves são sincronizados com a Steam Cloud — aqui dá para trazê-los para o telefone.\n\nO login é confirmado no app Steam Mobile: você precisa ter entrado nele ao menos uma vez e ativado o Steam Guard. Ao tocar no botão, a Steam envia um pedido de aprovação para lá. A senha vai direto para a Steam e nunca é guardada aqui.</string>
+    <string name="cloud_saves_hint">Transfira seus saves de Valheim entre o telefone e a Steam Cloud. Você pode usar a mesma sessão salva dos downloads do jogo.</string>
     <string name="cloud_saves_user">Usuário Steam</string>
     <string name="cloud_saves_pass">Senha da Steam</string>
     <string name="cloud_saves_instance">Copiar os jogos salvos para</string>
@@ -230,7 +230,14 @@ Na nuvem: %2$s
     <string name="download_instance_hint">Nome da instância (ex.: Valheim)</string>
     <string name="download_user_hint">Usuário Steam</string>
     <string name="download_pass_hint">Senha da Steam</string>
-    <string name="download_login_note">Seus dados vão para a Steam (igual ao que o DepotDownloader faz) e NÃO são guardados. Aprove o login no seu app Steam Mobile, ou digite o código do Steam Guard quando for pedido.</string>
+    <string name="download_login_note">Aprove o primeiro login no Steam Mobile ou digite o código do Steam Guard quando for pedido. Se você optar por lembrar o login, o ValDroid guarda uma sessão criptografada para downloads e a Steam Cloud. Sua senha não é guardada.</string>
+    <string name="steam_session_remember">Lembrar o login da Steam</string>
+    <string name="steam_session_account">Conta Steam salva: %1$s</string>
+    <string name="steam_session_forget">Esquecer o login da Steam</string>
+    <string name="steam_session_saved">Login da Steam salvo neste dispositivo.</string>
+    <string name="steam_session_save_failed">Login efetuado, mas não foi possível salvar a sessão.</string>
+    <string name="steam_session_forget_failed">Não foi possível apagar o login salvo. Tente de novo.</string>
+    <string name="steam_session_sign_in_again">A sessão salva não está mais disponível. Entre de novo e confirme com o Steam Guard.</string>
 
     <string name="new_instance_with_dlc">%1$s\n+ DLC: %2$d</string>
 
