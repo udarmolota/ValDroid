@@ -52,6 +52,22 @@ public class DownloadFragment extends Fragment implements SteamDownloadState.Vie
     private View blockLogin, sectionGame, sectionMods, sectionModsBrowser, tvLoginNote, btnInstallContent;
     private android.content.Context appCtx;   // for the keep-alive service (valid even if detached)
 
+    /** Instance name to resume (from the instance card's Resume download button). */
+    public static final String ARG_INSTANCE = "instance";
+
+    /** The first instance whose Steam download stopped before it finished, or null. */
+    @Nullable
+    private static String stoppedDownload() {
+        com.valdroid.SteamDownloadState st = com.valdroid.SteamDownloadState.get();
+        com.valdroid.game.GameInstanceManager m = com.valdroid.game.GameInstanceManager.requireSingleton();
+        m.reload();
+        for (com.valdroid.game.GameInstance gi : m.getInstances()) {
+            if (st.isDownloading() && gi.getName().equals(st.getAdviseInstance())) continue;
+            if (gi.downloadMarker().isFile() && !gi.isComplete()) return gi.getName();
+        }
+        return null;
+    }
+
     @Override
     public View onCreateView(LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {
         return inflater.inflate(R.layout.fragment_download, container, false);
@@ -65,8 +81,19 @@ public class DownloadFragment extends Fragment implements SteamDownloadState.Vie
         // Pre-fill the same default the ZIP-install screen uses ("Valheim", or "Valheim-2"…), so the
         // field is never left blank. The download lands directly in instances/<name>, and re-running a
         // download with the SAME name resumes it — so the name is worth showing, not guessing.
-        if (etInstance.getText().length() == 0)
-            etInstance.setText(com.valdroid.AppStorage.freeDefaultInstanceName());
+        // A stopped download comes first (the card's Resume button names it; otherwise the first one
+        // found), so a new download does not start from zero beside it under a fresh name.
+        if (etInstance.getText().length() == 0) {
+            String resume = getArguments() != null ? getArguments().getString(ARG_INSTANCE) : null;
+            if (resume == null) resume = stoppedDownload();
+            etInstance.setText(resume != null ? resume : com.valdroid.AppStorage.freeDefaultInstanceName());
+            if (resume != null) {
+                View til = (View) etInstance.getParent().getParent();
+                if (til instanceof com.google.android.material.textfield.TextInputLayout)
+                    ((com.google.android.material.textfield.TextInputLayout) til)
+                            .setHelperText(getString(R.string.download_resume_note, resume));
+            }
+        }
         steamLogin = new SteamLoginPanel(v);
         etManifest = v.findViewById(R.id.et_dl_manifest);
         cbKnownGood = v.findViewById(R.id.cb_dl_known_good);

@@ -51,6 +51,7 @@
     <string name="control_element_drag_look">Drag turns the camera</string>
     <string name="control_element_drag_look_touchpad">Like a touchpad: the camera follows the finger (moves the mouse; with a gamepad layout the game\'s hints may switch to the keyboard)</string>
     <string name="control_element_floating">Floating joystick</string>
+    <string name="control_element_swipe_look">Swipe to look (stick hidden in the game)</string>
     <string name="control_element_float_zone">Zone size</string>
     <string name="control_element_text">Text</string>
     <string name="control_element_text_empty">Empty</string>

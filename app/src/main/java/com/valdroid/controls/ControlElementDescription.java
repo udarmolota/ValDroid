@@ -114,6 +114,15 @@ public class ControlElementDescription {
      * the elements can use it as is.
      */
     public final float floatZone;
+    /**
+     * Gamepad sticks only: "swipe to look". In the game the stick is not drawn; a swipe anywhere on
+     * the free part of the screen half the stick sits in turns into stick deflection by the finger's
+     * speed, and the stick drops to zero as soon as the finger stops (XDroid360's touch look). So
+     * the camera turns while the finger moves and stops with it. In menus (game cursor shown) it is
+     * an ordinary stick again. Default false so older layouts load unchanged (Gson fills absent
+     * booleans with false).
+     */
+    public final boolean swipeLook;
 
     public static final float DEFAULT_FLOAT_ZONE = 2.5f;
     public static final float MIN_FLOAT_ZONE = 1.2f;
@@ -202,6 +211,19 @@ public class ControlElementDescription {
                                      String iconFile, boolean noTint, boolean tapDisabled,
                                      boolean dragLook, boolean floating, float floatZone,
                                      boolean dragLookTouchpad) {
+        this(centerXRelative, centerYRelative, scale, type, bindings, text, color, alpha,
+                inputType, icon, isToggle, sensitivity, style, iconFile, noTint, tapDisabled,
+                dragLook, floating, floatZone, dragLookTouchpad, false);
+    }
+
+    public ControlElementDescription(float centerXRelative, float centerYRelative, float scale,
+                                     @NonNull AbstractControlElement.Type type, @NonNull GLFWBinding[] bindings,
+                                     String text, int color, int alpha,
+                                     AbstractControlElement.InputType inputType, @NonNull Icon icon,
+                                     boolean isToggle, float sensitivity, Style style,
+                                     String iconFile, boolean noTint, boolean tapDisabled,
+                                     boolean dragLook, boolean floating, float floatZone,
+                                     boolean dragLookTouchpad, boolean swipeLook) {
         // Clamped rather than rejected: describe() runs on every save, and an element dragged to
         // the very edge (or a hand-edited file) must not make saving throw and lose the layout.
         this.centerXRelative = clampF(centerXRelative, 0.001f, 0.999f);
@@ -223,6 +245,7 @@ public class ControlElementDescription {
         this.dragLook = dragLook;
         this.dragLookTouchpad = dragLookTouchpad;
         this.floating = floating;
+        this.swipeLook = swipeLook;
         // 0 (a layout from before the field, or a constructor that does not take it), NaN or a
         // negative value mean "not set".
         this.floatZone = floatZone > 0f ? clampF(floatZone, MIN_FLOAT_ZONE, MAX_FLOAT_ZONE)
@@ -325,7 +348,7 @@ public class ControlElementDescription {
     public ControlElementDescription withIcon(String iconFile, boolean noTint) {
         return new ControlElementDescription(centerXRelative, centerYRelative, scale, type, bindings, text,
                 color, alpha, inputType, icon, isToggle, sensitivity, style, iconFile, noTint, tapDisabled,
-                dragLook, floating, floatZone, dragLookTouchpad);
+                dragLook, floating, floatZone, dragLookTouchpad, swipeLook);
     }
 
     public static ControlElementDescription sanitize(ControlElementDescription d) {
@@ -341,7 +364,7 @@ public class ControlElementDescription {
                     d.scale > 0f ? d.scale : 1f, d.type, nonNull.toArray(new GLFWBinding[0]),
                     d.text, d.color, d.alpha, it, d.icon != null ? d.icon : Icon.NO_ICON,
                     d.isToggle, d.sensitivity, d.style, d.iconFile, d.noTint, d.tapDisabled,
-                    d.dragLook, d.floating, d.floatZone, d.dragLookTouchpad);
+                    d.dragLook, d.floating, d.floatZone, d.dragLookTouchpad, d.swipeLook);
         } catch (RuntimeException e) {
             return null;
         }

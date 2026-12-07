@@ -34,11 +34,25 @@ public class StickControlElement extends AbstractControlElement {
     private boolean displaced;
     private float homeX, homeY;
 
+    // Swipe to look (ControlElementDescription.swipeLook), after XDroid360's VirtualPadView.moveLook:
+    // the finger's speed, not its distance from the touch-down point, deflects the stick, so a
+    // resting finger cannot keep the camera turning.
+    private boolean swipeLook;
+    private boolean swiping;                    // the current finger is a swipe, not a stick touch
+    private float swipeLastX, swipeLastY;
+    private long swipeLastTime;
+    // No movement for this long = the finger stopped: the stick goes back to zero.
+    private static final long SWIPE_IDLE_MS = 42;
+    // XDroid360's tuning: full deflection at 1/9 of the reference speed below.
+    private static final float SWIPE_BOOST = 9.0f;
+    private final Runnable swipeIdle = () -> { if (swiping) sendAxes(0f, 0f); };
+
     public StickControlElement(InputControlsView parentView, ControlElementDescription elementDescription) {
         super(parentView, elementDescription);
         this.sensitivity = elementDescription.sensitivity > 0f ? elementDescription.sensitivity
                 : ControlElementDescription.DEFAULT_SENSITIVITY;
         this.style = ControlElementDescription.stickStyle(elementDescription.style);
+        this.swipeLook = elementDescription.swipeLook;
         this.drawable = new StickControlDrawable(parentView, elementDescription);
         this.bindings.clear();
         if (elementDescription.bindings != null) {
@@ -113,6 +127,12 @@ public class StickControlElement extends AbstractControlElement {
             case MotionEvent.ACTION_POINTER_DOWN: {
                 float x = e.getX(actionIndex);
                 float y = e.getY(actionIndex);
+                // A swipe-look stick is invisible in the game; a finger on its spot is a swipe.
+                if (swipeActive()) {
+                    if (this.pointerId != -1 || !this.drawable.isPointOver(x, y)) return false;
+                    startSwipe(x, y, pointerId, e.getEventTime());
+                    return true;
+                }
                 // A floating stick travels, and may sit on top of a button while a finger holds
                 // it: a second finger there is meant for that button, not for the stick (a fixed
                 // stick keeps Zomdroid's behaviour of following the newest finger).
@@ -140,6 +160,10 @@ public class StickControlElement extends AbstractControlElement {
                 }
                 float x = e.getX(pointerIndex);
                 float y = e.getY(pointerIndex);
+                if (swiping) {
+                    moveSwipe(x, y, e.getEventTime());
+                    return false;
+                }
                 this.drawable.setInnerPosition(x, y);
                 this.parentView.invalidate();
                 this.dispatchEvent();
@@ -148,6 +172,10 @@ public class StickControlElement extends AbstractControlElement {
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_POINTER_UP:
                 if (pointerId != this.pointerId) return false;
+                if (swiping) {
+                    stopSwipe();
+                    return true;
+                }
                 this.pointerId = -1;
                 returnHome();
                 drawable.resetInnerPosition();
@@ -167,6 +195,10 @@ public class StickControlElement extends AbstractControlElement {
     @Override
     public void releasePointer() {
         if (this.pointerId == -1) return;
+        if (swiping) {
+            stopSwipe();
+            return;
+        }
         this.pointerId = -1;
         returnHome();
         drawable.resetInnerPosition();
@@ -189,11 +221,80 @@ public class StickControlElement extends AbstractControlElement {
     @Override
     boolean startFloating(float x, float y, int pointerId) {
         if (this.pointerId != -1) return false;
+        if (isSwipeLook()) {
+            startSwipe(x, y, pointerId, android.os.SystemClock.uptimeMillis());
+            return true;
+        }
         this.pointerId = pointerId;
         floatTo(x, y);
         this.parentView.invalidate();
         this.dispatchEvent();
         return true;
+    }
+
+    /** Gamepad sticks: a keyboard (MNK) stick has no axis to deflect. */
+    @Override
+    public boolean supportsSwipeLook() {
+        return this.inputType == InputType.GAMEPAD;
+    }
+
+    @Override
+    public boolean isSwipeLook() {
+        return swipeLook && supportsSwipeLook();
+    }
+
+    @Override
+    public void setSwipeLook(boolean on) {
+        this.swipeLook = on;
+        this.parentView.invalidate();   // the editor draws the zone
+    }
+
+    /** Swipe look applies now: in the game, outside menus (in menus it is a plain stick). */
+    private boolean swipeActive() {
+        return isSwipeLook() && this.parentView.isFloatZoneActive(this);
+    }
+
+    private void startSwipe(float x, float y, int pointerId, long time) {
+        this.pointerId = pointerId;
+        swiping = true;
+        swipeLastX = x;
+        swipeLastY = y;
+        swipeLastTime = time;
+        sendAxes(0f, 0f);
+    }
+
+    /** Finger speed to stick deflection (XDroid360's mapping), times the element's sensitivity. */
+    private void moveSwipe(float x, float y, long time) {
+        float dx = x - swipeLastX, dy = y - swipeLastY;
+        long dt = Math.max(1, time - swipeLastTime);
+        swipeLastX = x;
+        swipeLastY = y;
+        swipeLastTime = time;
+        if (dx == 0f && dy == 0f) return;
+        float fullSpeed = Math.max(240f, this.parentView.getWidth() * 0.32f);   // px per second
+        float gain = SWIPE_BOOST * 1000f / (dt * fullSpeed)
+                * sensitivity / ControlElementDescription.DEFAULT_SENSITIVITY;
+        sendAxes(clamp(dx * gain, -1.f, 1.f), clamp(dy * gain, -1.f, 1.f));
+        this.parentView.removeCallbacks(swipeIdle);
+        this.parentView.postDelayed(swipeIdle, SWIPE_IDLE_MS);
+    }
+
+    private void stopSwipe() {
+        this.parentView.removeCallbacks(swipeIdle);
+        sendAxes(0f, 0f);
+        swiping = false;
+        this.pointerId = -1;
+    }
+
+    private void sendAxes(float nx, float ny) {
+        if (this.inputType != InputType.GAMEPAD) return;
+        if (getBindingStick() == GLFWBinding.RIGHT_JOYSTICK) {
+            InputSink.sendJoystickAxis(GLFWBinding.GAMEPAD_AXIS_RX.code, nx);
+            InputSink.sendJoystickAxis(GLFWBinding.GAMEPAD_AXIS_RY.code, ny);
+        } else {
+            InputSink.sendJoystickAxis(GLFWBinding.GAMEPAD_AXIS_LX.code, nx);
+            InputSink.sendJoystickAxis(GLFWBinding.GAMEPAD_AXIS_LY.code, ny);
+        }
     }
 
     /** Put the stick's centre under the finger: the touch starts with no deflection. */
@@ -224,6 +325,8 @@ public class StickControlElement extends AbstractControlElement {
 
     @Override
     public void draw(Canvas canvas) {
+        // Swipe look: nothing to show in the game; the editor and menus draw the stick.
+        if (!this.parentView.isEditMode() && swipeActive()) return;
         drawable.draw(canvas);
     }
 
@@ -339,7 +442,7 @@ public class StickControlElement extends AbstractControlElement {
                 false, sensitivity,
                 style,
                 null, false, false, false,
-                floating, floatZone);
+                floating, floatZone, false, swipeLook);
     }
 
     public void setSensitivity(float s) {

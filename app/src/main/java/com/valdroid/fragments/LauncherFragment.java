@@ -269,8 +269,8 @@ public class LauncherFragment extends Fragment {
                     name.setText(gi.getName() + "  ⤓ " + getString(R.string.instance_downloading));
                 } else {
                     // The one-word tag alone ("not finished") left players guessing what to do, so add
-                    // a smaller second line that says how to resume from Steam Downloads.
-                    String hint = getString(R.string.instance_incomplete_hint, getString(R.string.nav_download_game));
+                    // a smaller second line that points at the resume button.
+                    String hint = getString(R.string.instance_incomplete_hint);
                     android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder(
                             gi.getName() + "  ⚠ " + getString(R.string.instance_incomplete) + "\n");
                     int start = sb.length();
@@ -280,7 +280,12 @@ public class LauncherFragment extends Fragment {
                     name.setMaxLines(4);
                     name.setText(sb);
                 }
-                launch.setVisibility(ready ? View.VISIBLE : View.GONE);
+                // A stopped Steam download: the ▶ place becomes "Resume download", which opens the
+                // Game tab with this instance's name filled in (same name = it continues).
+                boolean resumable = !ready && !downloadingThis && gi.downloadMarker().isFile();
+                launch.setImageResource(resumable ? R.drawable.mt_icon_download : R.drawable.mt_icon_play);
+                launch.setContentDescription(getString(resumable ? R.string.instance_resume_download : R.string.launch));
+                launch.setVisibility(ready || resumable ? View.VISIBLE : View.GONE);
                 // (renderer subtitle is commented out in the layout — keep the binding out too)
                 // The game's version under the name, as on OxyDroid's cards: from the game's own log, so
                 // it shows once the instance has run. Tells at a glance which instance is on which build.
@@ -293,7 +298,10 @@ public class LauncherFragment extends Fragment {
                     version.setVisibility(View.GONE);
                 }
 
-                launch.setOnClickListener(x -> launchInstance(gi));
+                launch.setOnClickListener(x -> {
+                    if (resumable) resumeDownload(gi);
+                    else launchInstance(gi);
+                });
                 settings.setOnClickListener(x -> openInstanceSettings(gi));   // gear = straight to Settings
                 more.setOnClickListener(x -> showInstanceMenu(more, gi));     // ⋮ = Manage storage / Delete
             }
@@ -301,6 +309,13 @@ public class LauncherFragment extends Fragment {
             @Override
             public int getItemCount() { return instances.size(); }
         };
+    }
+
+    /** The Game tab with this instance's name: downloading again under the same name resumes. */
+    private void resumeDownload(GameInstance gi) {
+        Bundle b = new Bundle();
+        b.putString(DownloadFragment.ARG_INSTANCE, gi.getName());
+        Navigation.findNavController(requireView()).navigate(R.id.action_download_game, b);
     }
 
     /** ⋮ button → a small menu: Manage storage / Delete instance. Settings now opens directly from

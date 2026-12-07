@@ -103,8 +103,8 @@ public class SteamDownloadSpike implements Runnable, IDownloadListener, Cancella
     private static final String KNOWN_GOOD_KEY = BuildConfig.LEGACY_PLAYER ? "valheim" : "valheim_current";
     private static final long KNOWN_GOOD_MANIFEST = BuildConfig.LEGACY_PLAYER
             ? 4702704970510748940L    // 1.0.21, Unity 6000.0.75f1
-            : 853228340114251592L;    // 1.0.32, Unity 6000.0.85f1 (2026-11-26 update)
-    private static final long KNOWN_GOOD_BUILD = BuildConfig.LEGACY_PLAYER ? 26249040L : 0L;
+            : 5071080906725968828L;   // 1.0.32, Unity 6000.0.85f2 (build 27032906, verified 2026-12-07)
+    private static final long KNOWN_GOOD_BUILD = BuildConfig.LEGACY_PLAYER ? 26249040L : 27032906L;
     private static final String KNOWN_GOOD_VERSION = BuildConfig.LEGACY_PLAYER ? "1.0.21" : "1.0.32";
     private static final String KNOWN_GOOD_URL =
             "https://raw.githubusercontent.com/udarmolota/ValDroid/main/downloads/known_good.json";

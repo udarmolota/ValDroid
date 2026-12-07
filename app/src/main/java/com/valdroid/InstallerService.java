@@ -183,7 +183,7 @@ public class InstallerService extends Service {
             // from. Windows file names are case-insensitive, so match the .exe that way.
             if (zipContainsEntry(zipFile, "valheim.exe", true))
                 throw new Exception(getString(R.string.install_windows_build,
-                        getString(R.string.nav_download_game)));
+                        getString(R.string.bottom_nav_game)));
             throw new Exception(GameDescriptor.VALHEIM.executable()
                     + " not found — this is not a Valheim Linux archive.");
         }

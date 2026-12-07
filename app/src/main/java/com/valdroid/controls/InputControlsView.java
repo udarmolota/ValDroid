@@ -217,7 +217,7 @@ public class InputControlsView extends View {
             // but in the editor it would be impossible to find: mark where it is.
             if (isEditMode && controlElement.getAlpha() == 0) drawHiddenMarker(canvas, controlElement);
             // Editor only: show how much of the screen a floating stick's capture zone takes.
-            if (isEditMode && controlElement.isFloating()) drawFloatZone(canvas, controlElement);
+            if (isEditMode && controlElement.usesTouchZone()) drawFloatZone(canvas, controlElement);
         }
         if (!isEditMode && !mouseLocked && curX >= 0 && (physicalMouse || hasMouseElement())) drawCursor(canvas);
     }
@@ -301,7 +301,7 @@ public class InputControlsView extends View {
             if (el.isVisible() && el.isPointOver(x, y)) return false;
         }
         for (AbstractControlElement el : controlElements) {
-            if (!el.isVisible() || !el.isFloating() || !isFloatZoneActive(el)) continue;
+            if (!el.isVisible() || !el.usesTouchZone() || !isFloatZoneActive(el)) continue;
             floatZoneRect(el, floatZoneRect);
             if (!floatZoneRect.contains(x, y)) continue;
             if (el.startFloating(x, y, e.getPointerId(index))) return true;
@@ -311,8 +311,15 @@ public class InputControlsView extends View {
 
     private final android.graphics.RectF floatZoneRect = new android.graphics.RectF();
 
-    /** The capture zone of a floating stick: a square around its home position, cut to the view. */
+    /** The capture zone of a floating stick: a square around its home position, cut to the view.
+     *  A swipe-look stick takes the whole screen half its home position is in. */
     private void floatZoneRect(AbstractControlElement el, android.graphics.RectF out) {
+        if (el.isSwipeLook()) {
+            float mid = getWidth() / 2f;
+            if (el.getCenterX() >= mid) out.set(mid, 0f, getWidth(), getHeight());
+            else out.set(0f, 0f, mid, getHeight());
+            return;
+        }
         float half = el.getFloatZoneHalfSize();
         float cx = el.getCenterX(), cy = el.getCenterY();
         out.set(Math.max(0f, cx - half), Math.max(0f, cy - half),
@@ -367,10 +374,44 @@ public class InputControlsView extends View {
         this.isEditMode = value;
         if (value) resetAll();
         invalidate();
+        if (!value) watchSwipeLook();
     }
 
     public boolean isEditMode() {
         return isEditMode;
+    }
+
+    // A swipe-look stick is hidden in the game and drawn in menus. Nothing tells the view when the
+    // game shows or hides its cursor, so while such a stick exists, look four times a second.
+    private static final long SWIPE_WATCH_MS = 250;
+    private boolean swipeWatchZone;
+    private final Runnable swipeWatch = new Runnable() {
+        @Override public void run() {
+            AbstractControlElement swipe = null;
+            for (AbstractControlElement el : controlElements) if (el.isSwipeLook()) { swipe = el; break; }
+            if (swipe == null || isEditMode) return;   // restarted by onAttachedToWindow / a new layout
+            boolean active = isFloatZoneActive(swipe);
+            if (active != swipeWatchZone) { swipeWatchZone = active; invalidate(); }
+            postDelayed(this, SWIPE_WATCH_MS);
+        }
+    };
+
+    /** (Re)start the watch above; cheap to call often. */
+    public void watchSwipeLook() {
+        removeCallbacks(swipeWatch);
+        post(swipeWatch);
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        watchSwipeLook();
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        removeCallbacks(swipeWatch);
+        super.onDetachedFromWindow();
     }
 
     private final Paint hiddenPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -479,6 +520,7 @@ public class InputControlsView extends View {
 
         applyInputMode(currentInputMode);
         invalidate();
+        watchSwipeLook();
 
         if (persist) {
             saveControlElementsToDisk();

@@ -210,6 +210,7 @@ In the cloud: %2$s
     <string name="editor_bg_set">Background</string>
     <string name="editor_bg_clear">No BG</string>
     <string name="editor_add">Add</string>
+    <string name="editor_move_toolbar">Drag to move the toolbar</string>
     <string name="editor_reset">Layouts</string>
     <string name="editor_done">Done</string>
     <string name="editor_delete">Delete element</string>
@@ -252,7 +253,8 @@ In the cloud: %2$s
     <string name="download_pass_hint">Steam password</string>
     <string name="download_login_note">Needs Steam Guard in the Steam Mobile app: approve your first sign-in there. Email codes are not supported. If you opt in, ValDroid saves an encrypted Steam session for downloads and Steam Cloud. Your password is never saved.</string>
     <string name="steam_session_remember">Remember Steam sign-in</string>
-    <string name="steam_session_account">Saved Steam account: %1$s</string>
+    <string name="steam_session_account_label">Saved Steam account:</string>
+    <string name="steam_session_account_info">The Steam sign-in for %1$s is kept on this phone, encrypted, for downloads, Steam Cloud and game launches. The password is never saved.</string>
     <string name="steam_session_forget">Forget Steam sign-in</string>
     <string name="steam_session_saved">Steam sign-in saved on this device.</string>
     <string name="steam_session_save_failed">Signed in, but the session was not saved.</string>
@@ -349,7 +351,9 @@ In the cloud: %2$s
     <string name="release_notes_body" translatable="false"><b>– Latest version compatible with ValDroid</b>\nGame → the new box (ticked) downloads the newest Valheim known to run on the native engine. Valheim\'s latest update needs a newer engine than ValDroid has yet.\n\n<b>– Game version on the instance card</b>\n\n<b>– Mod store on wide screens</b>\nMore mods in a row on landscape screens and handhelds.</string>
     <string name="instance_downloading">downloading, wait until it finishes</string>
     <string name="instance_incomplete">not finished</string>
-    <string name="instance_incomplete_hint">The download stopped before it finished. Open side menu → %1$s and download again with the same instance name — it continues where it stopped.</string>
+    <string name="instance_incomplete_hint">The download stopped before it finished. Tap the download button on the right: it continues where it stopped.</string>
+    <string name="instance_resume_download">Resume download</string>
+    <string name="download_resume_note">Continues the stopped download of \"%1$s\"</string>
     <string name="download_backup_note">After the download the game is packed into a backup archive in the Downloads folder. That step runs after the progress bar reaches 100%, takes a few minutes for several GB, and needs the app open — please be patient.</string>
     <string name="gfx_preset_apply">Apply</string>
     <string name="gfx_preset_pending">%1$s will be applied on the next launch</string>
@@ -357,7 +361,7 @@ In the cloud: %2$s
     <string name="etc2_cache_header_expanded">Compressed texture cache ▾</string>
     <string name="etc2_label">Enable ETC2 compression</string>
     <string name="etc2_hint">Compresses textures into a format the phone\'s GPU reads natively, so they take about four times less memory. On weaker phones and on Mali that is the difference between running and running out of memory. Works on MobileGlues. Large textures are also always scaled down.</string>
-    <string name="install_windows_build">This is the Windows version of Valheim, but ValDroid runs only the Linux version (the one with valheim.x86_64). If you own the game on Steam, the app downloads the right version for you: side menu → %1$s.</string>
+    <string name="install_windows_build">This is the Windows version of Valheim, but ValDroid runs only the Linux version (the one with valheim.x86_64). If you own the game on Steam, the app downloads the right version for you: the %1$s tab at the bottom.</string>
     <string name="install_zip_damaged">Damaged archive. Download it again or make a new one.</string>
     <string name="install_progress_title">Installing the game</string>
     <string name="install_phase_copy">Copying the archive</string>

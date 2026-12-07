@@ -47,23 +47,30 @@
             android:text="@string/steam_session_remember" />
     </LinearLayout>
 
+    <!-- A remembered sign-in: set apart from what is above, the account name is a button that opens
+         OK / Forget (forgetting is not one tap away on the screen). -->
     <LinearLayout
         android:id="@+id/steam_saved_session"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
+        android:layout_marginTop="16dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
         android:visibility="gone">
 
         <TextView
-            android:id="@+id/steam_saved_account"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/steam_forget"
-            style="?attr/materialButtonOutlinedStyle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="@string/steam_session_forget" />
+            android:text="@string/steam_session_account_label" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/steam_saved_account"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:textAllCaps="false"
+            android:maxLines="1"
+            android:ellipsize="end" />
     </LinearLayout>
 </LinearLayout>

@@ -103,6 +103,7 @@ public class ControlsEditorActivity extends AppCompatActivity {
 
         // Grid snapping: remembered across editor sessions, editor-only (no effect in game).
         final android.content.SharedPreferences editorPrefs = getSharedPreferences(EDITOR_PREFS, MODE_PRIVATE);
+        setUpToolbarDragging(editorPrefs);
         binding.gridTb.setChecked(editorPrefs.getBoolean("snap_to_grid", false));
         binding.inputControlsV.setSnapToGrid(binding.gridTb.isChecked());
         binding.gridTb.setOnCheckedChangeListener((btn, on) -> {
@@ -211,6 +212,7 @@ public class ControlsEditorActivity extends AppCompatActivity {
             /** Floating joystick, movement sticks only: the checkbox and, while it is checked,
              *  the capture zone size (the zone itself is drawn on the layout behind the card). */
             private void loadFloating(AbstractControlElement element) {
+                loadSwipeLook(element);
                 if (!element.supportsFloating()) {
                     binding.elementFloatingCb.setVisibility(View.GONE);
                     showFloatZone(false);
@@ -222,7 +224,8 @@ public class ControlsEditorActivity extends AppCompatActivity {
                     element.setFloating(checked);
                     showFloatZone(checked);
                 });
-                binding.elementFloatingCb.setVisibility(View.VISIBLE);
+                // Swipe look replaces the floating stick (its zone is the whole screen half).
+                binding.elementFloatingCb.setVisibility(element.isSwipeLook() ? View.GONE : View.VISIBLE);
 
                 // Shown as a percentage of the stick's own size, like the other sliders.
                 int zoneProgress = Math.round(element.getFloatZone() * 100);
@@ -242,7 +245,24 @@ public class ControlsEditorActivity extends AppCompatActivity {
                     @Override public void onStartTrackingTouch(SeekBar seekBar) {}
                     @Override public void onStopTrackingTouch(SeekBar seekBar) {}
                 });
-                showFloatZone(element.isFloating());
+                showFloatZone(element.isFloating() && !element.isSwipeLook());
+            }
+
+            /** Swipe to look, gamepad sticks only: the stick or a swipe on its half of the screen.
+             *  On, the floating checkbox and the zone size give way (the zone is the screen half). */
+            private void loadSwipeLook(AbstractControlElement element) {
+                binding.elementSwipeLookCb.setOnCheckedChangeListener(null);
+                if (!element.supportsSwipeLook()) {
+                    binding.elementSwipeLookCb.setVisibility(View.GONE);
+                    return;
+                }
+                binding.elementSwipeLookCb.setChecked(element.isSwipeLook());
+                binding.elementSwipeLookCb.setOnCheckedChangeListener((v, checked) -> {
+                    element.setSwipeLook(checked);
+                    binding.elementFloatingCb.setVisibility(checked ? View.GONE : View.VISIBLE);
+                    showFloatZone(!checked && element.isFloating());
+                });
+                binding.elementSwipeLookCb.setVisibility(View.VISIBLE);
             }
 
             /**
@@ -1111,6 +1131,64 @@ public class ControlsEditorActivity extends AppCompatActivity {
         } catch (Exception e) {
             Toast.makeText(this, R.string.control_element_custom_icon_failed, Toast.LENGTH_SHORT).show();
         }
+    }
+
+    private static final String PREF_TOOLBAR_X = "toolbar_x";
+    private static final String PREF_TOOLBAR_Y = "toolbar_y";
+
+    /**
+     * The grip drags the toolbar anywhere on the screen, so it never has to sit on the buttons
+     * being placed. Its place is kept as a fraction of the screen, which survives a different
+     * screen size. From OxyDroid's editor (SyxDroid's originally).
+     */
+    @SuppressWarnings("ClickableViewAccessibility")
+    private void setUpToolbarDragging(android.content.SharedPreferences prefs) {
+        View toolbar = binding.editorToolbarLl;
+        View parent = binding.getRoot();
+        parent.post(() -> {
+            if (!prefs.contains(PREF_TOOLBAR_X)) return;
+            toolbar.setTranslationX(prefs.getFloat(PREF_TOOLBAR_X, 0f) * parent.getWidth());
+            toolbar.setTranslationY(prefs.getFloat(PREF_TOOLBAR_Y, 0f) * parent.getHeight());
+            clampToolbar();
+        });
+
+        final float[] start = new float[4];
+        binding.editorToolbarGrip.setOnTouchListener((v, event) -> {
+            switch (event.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    start[0] = event.getRawX();
+                    start[1] = event.getRawY();
+                    start[2] = toolbar.getTranslationX();
+                    start[3] = toolbar.getTranslationY();
+                    return true;
+                case android.view.MotionEvent.ACTION_MOVE:
+                    toolbar.setTranslationX(start[2] + event.getRawX() - start[0]);
+                    toolbar.setTranslationY(start[3] + event.getRawY() - start[1]);
+                    clampToolbar();
+                    return true;
+                case android.view.MotionEvent.ACTION_UP:
+                case android.view.MotionEvent.ACTION_CANCEL:
+                    if (parent.getWidth() > 0 && parent.getHeight() > 0)
+                        prefs.edit()
+                                .putFloat(PREF_TOOLBAR_X, toolbar.getTranslationX() / parent.getWidth())
+                                .putFloat(PREF_TOOLBAR_Y, toolbar.getTranslationY() / parent.getHeight())
+                                .apply();
+                    return true;
+            }
+            return false;
+        });
+    }
+
+    /** Keeps the whole toolbar on the screen. */
+    private void clampToolbar() {
+        View toolbar = binding.editorToolbarLl;
+        View parent = binding.getRoot();
+        float minX = -toolbar.getLeft();
+        float maxX = parent.getWidth() - toolbar.getRight();
+        float minY = -toolbar.getTop();
+        float maxY = parent.getHeight() - toolbar.getBottom();
+        toolbar.setTranslationX(Math.max(minX, Math.min(maxX, toolbar.getTranslationX())));
+        toolbar.setTranslationY(Math.max(minY, Math.min(maxY, toolbar.getTranslationY())));
     }
 
     @Override

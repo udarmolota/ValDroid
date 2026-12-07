@@ -189,6 +189,7 @@
     <string name="editor_bg_set">Фон</string>
     <string name="editor_bg_clear">Без фона</string>
     <string name="editor_add">Добавить</string>
+    <string name="editor_move_toolbar">Потяните, чтобы передвинуть панель</string>
     <string name="editor_reset">Раскладки</string>
     <string name="editor_done">Готово</string>
     <string name="editor_delete">Удалить элемент</string>
@@ -231,7 +232,8 @@
     <string name="download_pass_hint">Пароль Steam</string>
     <string name="download_login_note">Нужен Steam Guard в приложении Steam Mobile — первый вход подтвердите там. Код по почте не поддерживается. Если попросите запомнить вход, ValDroid сохранит зашифрованную сессию для загрузки игры и Steam Cloud. Пароль не сохраняется.</string>
     <string name="steam_session_remember">Запомнить вход в Steam</string>
-    <string name="steam_session_account">Сохранённый аккаунт Steam: %1$s</string>
+    <string name="steam_session_account_label">Сохранённый аккаунт Steam:</string>
+    <string name="steam_session_account_info">Вход в Steam для %1$s хранится на этом телефоне в зашифрованном виде — для загрузок, Steam Cloud и запуска игры. Пароль не сохраняется.</string>
     <string name="steam_session_forget">Забыть вход в Steam</string>
     <string name="steam_session_saved">Вход в Steam сохранён на этом устройстве.</string>
     <string name="steam_session_save_failed">Вход выполнен, но сохранить сессию не удалось.</string>
@@ -328,7 +330,9 @@
     <string name="release_notes_body" translatable="false"><b>– Последняя версия, совместимая с ValDroid</b>\nИгра → новая галочка (включена) скачивает самую новую версию Valheim, которая точно работает на нативном движке. Последнее обновление Valheim требует более новый движок, чем пока есть в ValDroid.\n\n<b>– Версия игры на карточке инстанса</b>\n\n<b>– Магазин модов на широких экранах</b>\nБольше модов в ряд в горизонтальном режиме и на консолях.</string>
     <string name="instance_downloading">скачивается, дождитесь окончания</string>
     <string name="instance_incomplete">не докачано</string>
-    <string name="instance_incomplete_hint">Загрузка прервалась, не закончившись. Откройте боковое меню → %1$s и скачайте заново с тем же именем инстанса — загрузка продолжится с места остановки.</string>
+    <string name="instance_incomplete_hint">Загрузка прервалась, не закончившись. Нажмите кнопку загрузки справа — она продолжится с места остановки.</string>
+    <string name="instance_resume_download">Докачать</string>
+    <string name="download_resume_note">Продолжит прерванную загрузку «%1$s»</string>
     <string name="download_backup_note">После скачивания игра упаковывается в резервный архив в папке «Загрузки». Это происходит уже после того, как полоса дойдёт до 100%, занимает несколько минут на несколько гигабайт и требует, чтобы приложение было открыто — наберитесь терпения.</string>
     <string name="gfx_preset_apply">Применить</string>
     <string name="gfx_preset_pending">«%1$s» применится при следующем запуске</string>
@@ -336,7 +340,7 @@
     <string name="etc2_cache_header_expanded">Кэш сжатых текстур ▾</string>
     <string name="etc2_label">Включить компрессию ETC2</string>
     <string name="etc2_hint">Сжимает текстуры в формат, который видеочип телефона понимает сам, — они занимают примерно вчетверо меньше памяти. На слабых телефонах и на Mali это разница между «работает» и «не хватает памяти». Действует на MobileGlues. Крупные текстуры вдобавок всегда уменьшаются.</string>
-    <string name="install_windows_build">Это Windows-версия Valheim, а ValDroid запускает только Linux-версию (с файлом valheim.x86_64). Если игра есть у вас в Steam, приложение само скачает нужную: боковое меню → %1$s.</string>
+    <string name="install_windows_build">Это Windows-версия Valheim, а ValDroid запускает только Linux-версию (с файлом valheim.x86_64). Если игра есть у вас в Steam, приложение само скачает нужную: вкладка «%1$s» внизу.</string>
     <string name="install_zip_damaged">Битый архив. Скачайте его заново или пересоздайте.</string>
     <string name="install_progress_title">Установка игры</string>
     <string name="install_phase_copy">Копирование архива</string>

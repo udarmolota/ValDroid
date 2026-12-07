@@ -33,6 +33,20 @@
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
+        <!-- The grip: drag it to move the toolbar off the buttons being placed; the place is remembered
+             (after OxyDroid's / SyxDroid's editor). -->
+        <TextView
+            android:id="@+id/editor_toolbar_grip"
+            android:layout_width="36dp"
+            android:layout_height="40dp"
+            android:layout_marginEnd="3dp"
+            android:gravity="center"
+            android:background="@drawable/editor_grip_bg"
+            android:contentDescription="@string/editor_move_toolbar"
+            android:text="⠿"
+            android:textColor="#FFFFFFFF"
+            android:textSize="20sp" />
+
         <Button
             android:id="@+id/add_btn"
             style="@style/AppTheme.EditorToolbarButton"
@@ -265,6 +279,18 @@
                     app:layout_constraintEnd_toEndOf="parent"
                     app:layout_constraintTop_toBottomOf="@id/element_sensitivity_sb"/>
 
+                <!-- Swipe to look (gamepad sticks): hidden in the game, a swipe on its screen half turns the camera -->
+                <CheckBox
+                    android:id="@+id/element_swipe_look_cb"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:text="@string/control_element_swipe_look"
+                    android:textSize="13sp"
+                    android:visibility="gone"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintEnd_toEndOf="parent"
+                    app:layout_constraintTop_toBottomOf="@id/element_floating_cb"/>
+
                 <TextView
                     android:id="@+id/element_float_zone_tv"
                     android:layout_width="0dp"
@@ -276,7 +302,7 @@
                     android:text="@string/control_element_float_zone"
                     android:visibility="gone"
                     app:layout_constraintStart_toStartOf="parent"
-                    app:layout_constraintTop_toBottomOf="@+id/element_floating_cb"
+                    app:layout_constraintTop_toBottomOf="@id/element_swipe_look_cb"
                     app:layout_constraintEnd_toStartOf="@+id/element_float_zone_percent_tv"/>
 
                 <TextView

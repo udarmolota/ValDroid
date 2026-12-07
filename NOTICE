@@ -117,9 +117,9 @@ libDiskSpacePlugin.so  ValDroid original work (GPL-3.0): ARM64 replacement for t
 
 Unity Android player   Proprietary          Copyright (c) Unity Technologies
 (libunity.so,                               Downloaded from Unity's servers at build time
- libmain.so,                                (Unity Android Support for 6000.0.75f1 or the
- UnityEngine.*.dll)                         experimental 6000.0.85f2). Not stored in the
-                                            ValDroid repository. Not covered
+ libmain.so,                                (Unity Android Support for 6000.0.85f2 in the
+ UnityEngine.*.dll)                         main APK, 6000.0.75f1 in ValDroid Legacy). Not
+                                            stored in the ValDroid repository. Not covered
                                             by ValDroid's GPL-3.0 license; combined with
                                             ValDroid under the additional permission above.
                        ValDroid patches libunity.so at build time: the platform check that

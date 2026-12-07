@@ -248,6 +248,25 @@ public abstract class AbstractControlElement {
         this.parentView.invalidate();
     }
 
+    // ---- Swipe to look (see ControlElementDescription.swipeLook); gamepad sticks only ----
+
+    public boolean supportsSwipeLook() {
+        return false;
+    }
+
+    public boolean isSwipeLook() {
+        return false;
+    }
+
+    public void setSwipeLook(boolean on) {
+    }
+
+    /** Whether touches on the bare screen around this element can start it: a floating stick's
+     *  zone, or a swipe-look stick's screen half. */
+    public boolean usesTouchZone() {
+        return isFloating() || isSwipeLook();
+    }
+
     /** Half the side of the capture zone in view px (the zone is a square around the home position). */
     float getFloatZoneHalfSize() {
         return 0f;

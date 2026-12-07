@@ -11,8 +11,9 @@ emulation. The box64 engine that ValDroid started with is still there as a fallb
 >
 > \* Downloading from Steam needs the **Steam mobile app with Steam Guard turned on**. You enter your
 > Steam login in ValDroid, it goes straight to Steam's servers, and you **approve the sign-in in the
-> Steam mobile app** — the authorisation itself happens there. You can enable **Remember Steam
-> sign-in** to reuse an encrypted Steam session for game downloads and Steam Cloud on this device.
+> Steam mobile app** — the authorisation itself happens there. Codes sent by email are not supported.
+> You can enable **Remember Steam sign-in** to reuse an encrypted Steam session on this device for game
+> downloads, Steam Cloud and the Steam sign-in at game launch. Your password is never saved.
 
 > [!TIP]
 > ValDroid works best with **Valheim 1.0.15 or newer**. Older builds may show problems that are
@@ -64,6 +65,8 @@ original.
   by IP or invite code, or host your world from the phone. Steam-only servers can't be reached
 - ✔️ **Steam achievements** (native engine): earned on the phone, added to your Steam account at the
   next sign-in, with a "My achievements" list in the app
+- ✔️ **Steam playtime** (native engine): ValDroid stays signed in to Steam while you play, so Steam
+  counts your hours in Valheim
 - ✔️ **Mods (experimental)**: BepInEx is built in; install mods from a `.zip` and switch them on and off
 - ✔️ **Graphics presets** (Low, Very low and Minimal), written into the game once, before it starts
 - ✔️ **Frame-rate modes** (Economy ~30, Balanced ~40, Smooth ~60, or no limit), plus an on-screen
@@ -80,8 +83,8 @@ and shares their approach.
 
 A few honest notes so expectations land right:
 
-- **Single-player only for now.** Multiplayer, dedicated servers and crossplay are not supported yet;
-  multiplayer is the next big thing on the list.
+- **Online works through crossplay** on the native engine. Steam-only servers can't be reached, and
+  hosting a dedicated server from the phone isn't supported.
 - **Mods are experimental.** BepInEx is built in and many mods work, but not all of them. On the native
   engine, mods that bring their own x86 libraries (`.so` files) cannot load.
 - **Valheim is demanding.** On the native engine the GPU is usually the limit: a base full of fires
@@ -101,10 +104,11 @@ you choose which to keep; nothing is deleted.
 On the PC, Valheim keeps the cloud **per world and per character**: move a save to the cloud in the
 game's own menu first, or it won't be there.
 
-Approve the first sign-in in the **Steam mobile app with Steam Guard on**. If you choose to remember
-it, the session is encrypted with Android Keystore and shared with the download screen. Use
-**Forget Steam sign-in** on either screen to remove it from the device. If Steam expires or revokes
-the session, sign in again.
+Approve the first sign-in in the **Steam mobile app with Steam Guard on** (codes sent by email are not
+supported). If you choose to remember it, the session is encrypted with Android Keystore and shared
+with the download screen and the game launch. To remove it from the device, tap the saved account name
+on either screen and choose **Forget Steam sign-in**. If Steam expires or revokes the session, sign in
+again.
 
 ## Device compatibility
 

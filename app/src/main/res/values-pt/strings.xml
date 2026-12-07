@@ -194,6 +194,7 @@ Na nuvem: %2$s
     <string name="editor_bg_set">Fundo</string>
     <string name="editor_bg_clear">Sem fundo</string>
     <string name="editor_add">Adicionar</string>
+    <string name="editor_move_toolbar">Arraste para mover a barra</string>
     <string name="editor_reset">Layouts</string>
     <string name="editor_done">Concluir</string>
     <string name="editor_delete">Excluir item</string>
@@ -236,7 +237,8 @@ Na nuvem: %2$s
     <string name="download_pass_hint">Senha da Steam</string>
     <string name="download_login_note">Requer o Steam Guard no app Steam Mobile: aprove lá o primeiro login. Códigos por e-mail não são suportados. Se você optar por lembrar o login, o ValDroid guarda uma sessão criptografada para downloads e a Steam Cloud. Sua senha não é guardada.</string>
     <string name="steam_session_remember">Lembrar o login da Steam</string>
-    <string name="steam_session_account">Conta Steam salva: %1$s</string>
+    <string name="steam_session_account_label">Conta Steam salva:</string>
+    <string name="steam_session_account_info">O login da Steam de %1$s fica salvo criptografado neste telefone, para downloads, Steam Cloud e o início do jogo. A senha nunca é salva.</string>
     <string name="steam_session_forget">Esquecer o login da Steam</string>
     <string name="steam_session_saved">Login da Steam salvo neste dispositivo.</string>
     <string name="steam_session_save_failed">Login efetuado, mas não foi possível salvar a sessão.</string>
@@ -332,7 +334,9 @@ Na nuvem: %2$s
     <string name="hud_scale_hint">Deixa as barras, a barra de itens, o minimapa, as mensagens, o chat e os textos maiores do que a escala de interface do próprio jogo permite (Configurações \u2192 Acessibilidade, até 115%). Menus e inventário mantêm o tamanho do jogo. Vale a partir do próximo início.</string>
     <string name="instance_downloading">baixando, espere terminar</string>
     <string name="instance_incomplete">não terminado</string>
-    <string name="instance_incomplete_hint">O download parou antes de terminar. Abra o menu lateral → %1$s e baixe de novo com o mesmo nome de instância: ele continua de onde parou.</string>
+    <string name="instance_incomplete_hint">O download parou antes de terminar. Toque no botão de download à direita: ele continua de onde parou.</string>
+    <string name="instance_resume_download">Retomar download</string>
+    <string name="download_resume_note">Continua o download interrompido de \"%1$s\"</string>
     <string name="download_backup_note">Depois do download, o jogo é empacotado num arquivo de backup na pasta Downloads. Essa etapa acontece depois que a barra chega a 100%, leva alguns minutos para vários GB e precisa do app aberto — tenha paciência.</string>
     <string name="gfx_preset_apply">Aplicar</string>
     <string name="gfx_preset_pending">«%1$s» será aplicado na próxima inicialização</string>
@@ -340,7 +344,7 @@ Na nuvem: %2$s
     <string name="etc2_cache_header_expanded">Cache de texturas comprimidas ▾</string>
     <string name="etc2_label">Ativar compressão ETC2</string>
     <string name="etc2_hint">Comprime as texturas num formato que a GPU do telefone lê nativamente, então ocupam cerca de quatro vezes menos memória. Em telefones mais fracos e em Mali é a diferença entre funcionar e ficar sem memória. Funciona com o MobileGlues. Texturas grandes também são sempre reduzidas.</string>
-    <string name="install_windows_build">Esta é a versão de Windows de Valheim, mas o ValDroid só roda a versão Linux (a que tem valheim.x86_64). Se você tem o jogo na Steam, o app baixa a versão certa para você: menu lateral → %1$s.</string>
+    <string name="install_windows_build">Esta é a versão de Windows de Valheim, mas o ValDroid só roda a versão Linux (a que tem valheim.x86_64). Se você tem o jogo na Steam, o app baixa a versão certa para você: a aba %1$s embaixo.</string>
     <string name="install_zip_damaged">Arquivo danificado. Baixe de novo ou crie outro.</string>
     <string name="install_progress_title">Instalando o jogo</string>
     <string name="install_phase_copy">Copiando o arquivo</string>

@@ -30,8 +30,9 @@
     "isToggle": false,
     "noTint": false,
     "scale": 1.0,
-    "sensitivity": 1.4,
+    "sensitivity": 2.0,
     "style": "CONSOLE",
+    "swipeLook": true,
     "tapDisabled": false,
     "type": "STICK"
   },
