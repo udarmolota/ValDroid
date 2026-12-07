@@ -13,7 +13,7 @@
     "noTint": false,
     "scale": 1.0,
     "sensitivity": 2.0,
-    "style": "OUTLINE",
+    "style": "CONSOLE",
     "tapDisabled": false,
     "type": "STICK"
   },
@@ -31,7 +31,7 @@
     "noTint": false,
     "scale": 1.0,
     "sensitivity": 1.4,
-    "style": "OUTLINE",
+    "style": "CONSOLE",
     "tapDisabled": false,
     "type": "STICK"
   },
@@ -47,7 +47,7 @@
     "noTint": false,
     "scale": 1.0,
     "sensitivity": 2.0,
-    "style": "OUTLINE",
+    "style": "CONSOLE",
     "tapDisabled": false,
     "type": "DPAD"
   },
@@ -66,7 +66,7 @@
     "noTint": false,
     "scale": 1.0,
     "sensitivity": 2.0,
-    "style": "OUTLINE",
+    "style": "CONSOLE",
     "tapDisabled": false,
     "type": "BUTTON_RECT",
     "text": "LB"
@@ -86,7 +86,7 @@
     "noTint": false,
     "scale": 1.0,
     "sensitivity": 2.0,
-    "style": "OUTLINE",
+    "style": "CONSOLE",
     "tapDisabled": false,
     "type": "BUTTON_RECT",
     "text": "RB"
@@ -105,7 +105,7 @@
     "noTint": false,
     "scale": 1.0,
     "sensitivity": 2.0,
-    "style": "OUTLINE",
+    "style": "CONSOLE",
     "tapDisabled": false,
     "type": "BUTTON_CIRCLE",
     "text": "A"
@@ -124,7 +124,7 @@
     "noTint": false,
     "scale": 1.0,
     "sensitivity": 2.0,
-    "style": "OUTLINE",
+    "style": "CONSOLE",
     "tapDisabled": false,
     "type": "BUTTON_CIRCLE",
     "text": "B"
@@ -143,7 +143,7 @@
     "noTint": false,
     "scale": 1.0,
     "sensitivity": 2.0,
-    "style": "OUTLINE",
+    "style": "CONSOLE",
     "tapDisabled": false,
     "type": "BUTTON_CIRCLE",
     "text": "X"
@@ -162,7 +162,7 @@
     "noTint": false,
     "scale": 1.0,
     "sensitivity": 2.0,
-    "style": "OUTLINE",
+    "style": "CONSOLE",
     "tapDisabled": false,
     "type": "BUTTON_CIRCLE",
     "text": "Y"
@@ -181,7 +181,7 @@
     "noTint": false,
     "scale": 0.75,
     "sensitivity": 2.0,
-    "style": "OUTLINE",
+    "style": "CONSOLE",
     "tapDisabled": false,
     "type": "BUTTON_CIRCLE"
   },
@@ -199,7 +199,7 @@
     "noTint": false,
     "scale": 0.75,
     "sensitivity": 2.0,
-    "style": "OUTLINE",
+    "style": "CONSOLE",
     "tapDisabled": false,
     "type": "BUTTON_CIRCLE"
   },
@@ -217,7 +217,7 @@
     "noTint": false,
     "scale": 0.75,
     "sensitivity": 2.0,
-    "style": "OUTLINE",
+    "style": "CONSOLE",
     "tapDisabled": false,
     "type": "BUTTON_CIRCLE",
     "text": "L3"
@@ -236,7 +236,7 @@
     "noTint": false,
     "scale": 0.75,
     "sensitivity": 2.0,
-    "style": "OUTLINE",
+    "style": "CONSOLE",
     "tapDisabled": false,
     "type": "BUTTON_CIRCLE",
     "text": "R3"
@@ -256,7 +256,7 @@
     "noTint": false,
     "scale": 1.0,
     "sensitivity": 2.0,
-    "style": "OUTLINE",
+    "style": "CONSOLE",
     "tapDisabled": false,
     "type": "BUTTON_RECT",
     "text": "LT"
@@ -276,7 +276,7 @@
     "noTint": false,
     "scale": 1.0,
     "sensitivity": 2.0,
-    "style": "OUTLINE",
+    "style": "CONSOLE",
     "tapDisabled": false,
     "type": "BUTTON_RECT",
     "text": "RT"
@@ -295,7 +295,7 @@
     "noTint": false,
     "scale": 0.6,
     "sensitivity": 2.0,
-    "style": "OUTLINE",
+    "style": "CONSOLE",
     "tapDisabled": false,
     "type": "BUTTON_CIRCLE",
     "text": "V"
@@ -314,7 +314,7 @@
     "noTint": false,
     "scale": 0.6,
     "sensitivity": 2.0,
-    "style": "OUTLINE",
+    "style": "CONSOLE",
     "tapDisabled": false,
     "type": "BUTTON_CIRCLE",
     "text": "KB"

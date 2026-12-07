@@ -20,7 +20,7 @@ URL="https://github.com/PlayFab/PlayFabParty/releases/download/v$VERSION/PlayFab
 SHA256=ac29b4d9cca67c2d31c09437ec7e89cc27e7f78cba798afe97b372c368d7cc68
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
-OUT=$ROOT/unity/prepared
+OUT=${PREPARED_DIR:-$ROOT/unity/prepared}   # the flavor's prepared folder, as prepare_unity_module.sh
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 

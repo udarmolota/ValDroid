@@ -13,36 +13,34 @@ import androidx.annotation.Nullable;
 
 /**
  * Drawing for {@link ControlElementDescription.Style#CONSOLE}, shared by the buttons, the sticks
- * and the d-pad so they read as one set: a dark see-through body, a thin ring in the element's
- * colour with a soft glow around it, and a white label (the look of console streaming apps).
+ * and the d-pad so they read as one set. The look is Zomdroid's Console style (2026-12): a pale
+ * see-through fill whatever the element's colour, a thin contour in that colour over a faint dark
+ * edge (so it stays visible on a bright picture), and a white label.
  *
  * Every alpha below is a fraction of the element's own alpha, so the opacity slider keeps working
  * and 0 still draws nothing (the editor then shows its dashed marker as for any style).
  *
- * The glow is two wider, fainter strokes under the thin ring rather than a BlurMaskFilter: the
- * overlay view is hardware accelerated, where mask filters are not supported before API 28 and
- * cost a software pass after it. A stroke is a single cheap draw call on any GPU.
- *
  * One painter per element; paints are allocated once, so nothing is created while drawing.
  */
 final class ConsolePainter {
-    // Body: black, at this share of the element alpha (more while pressed).
-    private static final float FILL_K = 0.6f;
-    private static final float FILL_PRESSED_K = 0.8f;
-    // Pressed: a wash of the element colour over the dark body, so a tap is visible under the thumb.
-    private static final float PRESS_TINT_K = 0.25f;
-    // Ring and glow. The ring is brighter than the element alpha so the default 50% opacity still
-    // gives a crisp outline; the label is brighter still, like the white letters in the reference.
-    private static final float RING_K = 1.4f;
-    private static final float RING_PRESSED_K = 1.9f;
-    private static final float GLOW_WIDE_K = 0.10f;
-    private static final float GLOW_MID_K = 0.22f;
-    private static final float GLOW_PRESSED_BOOST = 1.8f;
-    private static final float GLOW_WIDE_WIDTH = 5f;   // multiples of the ring width
-    private static final float GLOW_MID_WIDTH = 2.5f;
-    static final float LABEL_K = 1.6f;
-    // Ring width at pixelScale 1 and element scale 1 (the view is laid out for 2560 px wide).
-    private static final float RING_WIDTH = 2.5f;
+    /** The pale fill of every Console element. */
+    static final int FILL_COLOR = 0xFFCCCCCC;
+    // Body: the pale fill at this share of the element alpha (more while pressed).
+    private static final float FILL_K = 1f / 3f;
+    private static final float FILL_PRESSED_K = 0.6f;
+    // Pressed: a wash of the element colour over the body, so a tap is visible under the thumb.
+    private static final float PRESS_TINT_K = 0.35f;
+    // Contour: the element colour at its own alpha, over a faint dark edge a little wider.
+    private static final float RING_K = 1f;
+    private static final float RING_PRESSED_K = 1.6f;
+    private static final int EDGE_COLOR = 0xFF282828;
+    private static final int EDGE_MAX_ALPHA = 70;
+    private static final float EDGE_EXTRA = 1.25f;   // extra width, at pixelScale 1
+    // Labels and arrows: white, a little see-through (as Zomdroid's 0.66 of the element alpha,
+    // brightened so the default 50% opacity still reads).
+    static final float LABEL_K = 1.3f;
+    // Contour width at pixelScale 1 and element scale 1 (the view is laid out for 2560 px wide).
+    private static final float RING_WIDTH = 3f;
 
     private static final int SHAPE_CIRCLE = 0;
     private static final int SHAPE_ROUND_RECT = 1;
@@ -148,31 +146,28 @@ final class ConsolePainter {
         drawShape(c, fill);
     }
 
-    /** Button / d-pad body: dark translucent fill, colour wash while pressed. */
+    /** Button / d-pad body: the pale see-through fill, a wash of the element colour while pressed. */
     void drawBody(Canvas c, int color, int alpha, boolean pressed) {
-        fillShape(c, Color.BLACK, scaleAlpha(alpha, pressed ? FILL_PRESSED_K : FILL_K));
+        fillShape(c, FILL_COLOR, scaleAlpha(alpha, pressed ? FILL_PRESSED_K : FILL_K));
         if (pressed) fillShape(c, color, scaleAlpha(alpha, PRESS_TINT_K));
     }
 
-    /** Thin ring in the given colour over two faint wider strokes that read as a glow. */
+    /** Thin contour in the given colour over a faint dark edge (readable on a bright picture). */
     void drawRing(Canvas c, int color, int alpha, boolean pressed, float ringWidth) {
-        float boost = pressed ? GLOW_PRESSED_BOOST : 1f;
-        strokeShape(c, color, scaleAlpha(alpha, GLOW_WIDE_K * boost), ringWidth * GLOW_WIDE_WIDTH);
-        strokeShape(c, color, scaleAlpha(alpha, GLOW_MID_K * boost), ringWidth * GLOW_MID_WIDTH);
+        strokeShape(c, EDGE_COLOR, Math.min(alpha, EDGE_MAX_ALPHA), ringWidth + EDGE_EXTRA * ringWidth / RING_WIDTH);
         strokeShape(c, color, scaleAlpha(alpha, pressed ? RING_PRESSED_K : RING_K), ringWidth);
     }
 
-    /** Stick base: the element colour at medium alpha, a soft colour glow and a light rim. */
+    /** Stick base: the pale fill and the contour, as a large round button. */
     void drawStickBase(Canvas c, int color, int alpha, boolean pressed, float ringWidth) {
-        fillShape(c, color, scaleAlpha(alpha, pressed ? 0.45f : 0.35f));
-        strokeShape(c, color, scaleAlpha(alpha, pressed ? 0.30f : 0.18f), ringWidth * 4f);
-        strokeShape(c, Color.WHITE, scaleAlpha(alpha, 0.7f), ringWidth);
+        drawBody(c, color, alpha, pressed);
+        drawRing(c, color, alpha, pressed, ringWidth);
     }
 
-    /** Stick knob: filled with the element colour, white rim. */
+    /** Stick knob: the pale fill a little denser, the contour in the element colour. */
     void drawStickKnob(Canvas c, int color, int alpha, float ringWidth) {
-        fillShape(c, color, scaleAlpha(alpha, 0.8f));
-        strokeShape(c, Color.WHITE, scaleAlpha(alpha, 1.2f), ringWidth * 1.3f);
+        fillShape(c, FILL_COLOR, scaleAlpha(alpha, FILL_PRESSED_K));
+        drawRing(c, color, alpha, true, ringWidth);
     }
 
     /**

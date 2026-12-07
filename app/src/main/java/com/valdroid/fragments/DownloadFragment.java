@@ -24,6 +24,7 @@ import com.valdroid.R;
 import com.valdroid.SteamAnonModDownloader;
 import com.valdroid.SteamDownloadSpike;
 import com.valdroid.SteamDownloadState;
+import com.valdroid.SteamLogin;
 import com.valdroid.StorageAccess;
 
 import java.util.ArrayList;
@@ -35,13 +36,14 @@ import java.util.concurrent.CompletableFuture;
  * One page, two tabs sharing the Steam login + console log:
  *   • Game — downloads the newest public build of Valheim into instances/&lt;name&gt; (launchable).
  *   • Mods — Workshop (anonymous) — coming soon.
- * Login is sent to Steam (like DepotDownloader) and never stored; the token lives only in memory.
+ * Shares the optional saved Steam session with Steam Cloud.
  */
 public class DownloadFragment extends Fragment implements SteamDownloadState.View {
 
     private final Handler mainH = new Handler(Looper.getMainLooper());
 
-    private EditText etInstance, etUser, etPass, etManifest, etModsIds, etModsBrowserId;
+    private EditText etInstance, etManifest, etModsIds, etModsBrowserId;
+    private SteamLoginPanel steamLogin;
     /** Download the build known to run on ValDroid (ticked by default) instead of Steam's newest. */
     private CheckBox cbKnownGood;
     private Button btnStart, btnModsStart, btnModsBrowser, btnCancel;
@@ -65,8 +67,7 @@ public class DownloadFragment extends Fragment implements SteamDownloadState.Vie
         // download with the SAME name resumes it — so the name is worth showing, not guessing.
         if (etInstance.getText().length() == 0)
             etInstance.setText(com.valdroid.AppStorage.freeDefaultInstanceName());
-        etUser     = v.findViewById(R.id.et_dl_user);
-        etPass     = v.findViewById(R.id.et_dl_pass);
+        steamLogin = new SteamLoginPanel(v);
         etManifest = v.findViewById(R.id.et_dl_manifest);
         cbKnownGood = v.findViewById(R.id.cb_dl_known_good);
         btnStart   = v.findViewById(R.id.btn_dl_start);
@@ -138,8 +139,15 @@ public class DownloadFragment extends Fragment implements SteamDownloadState.Vie
     }
 
     @Override
+    public void onResume() {
+        super.onResume();
+        if (steamLogin != null) steamLogin.refresh();
+    }
+
+    @Override
     public void onDestroyView() {
         SteamDownloadState.get().clearView(this);
+        steamLogin = null;
         super.onDestroyView();
     }
 
@@ -148,7 +156,8 @@ public class DownloadFragment extends Fragment implements SteamDownloadState.Vie
         if (SteamDownloadState.get().isDownloading()) return;
         final String name = text(etInstance);
         if (name.isEmpty()) { etInstance.setError(getString(R.string.error_name_required)); return; }
-        if (!loginFilled()) return;
+        SteamLogin login = steamLogin.takeLogin();
+        if (login == null) return;
 
         long manifestId = 0L;   // 0 = the newest public build
         try {
@@ -158,7 +167,7 @@ public class DownloadFragment extends Fragment implements SteamDownloadState.Vie
 
         SteamDownloadState st = SteamDownloadState.get();
         // A manifest typed by hand wins; otherwise the box picks the build known to run on ValDroid.
-        SteamDownloadSpike dl = new SteamDownloadSpike(text(etUser), etPass.getText().toString(), name,
+        SteamDownloadSpike dl = new SteamDownloadSpike(login, name,
                 /* manifestOnly */ false, manifestId, st).knownGoodBuild(cbKnownGood != null && cbKnownGood.isChecked());
         // The backup archive is packed after the bar hits 100%, and that step is long enough that
         // people close the app thinking it hung. Say so before they start waiting.
@@ -276,12 +285,6 @@ public class DownloadFragment extends Fragment implements SteamDownloadState.Vie
     }
 
     // ---- shared ----
-    private boolean loginFilled() {
-        if (text(etUser).isEmpty()) { etUser.setError("Required"); return false; }
-        if (etPass.getText().toString().isEmpty()) { etPass.setError("Required"); return false; }
-        return true;
-    }
-
     private void beginUi() {
         setControlsEnabled(false);
         btnCancel.setVisibility(View.VISIBLE);
@@ -296,8 +299,7 @@ public class DownloadFragment extends Fragment implements SteamDownloadState.Vie
         if (btnModsStart != null) btnModsStart.setEnabled(enabled);
         if (btnModsBrowser != null) btnModsBrowser.setEnabled(enabled);
         if (etInstance != null) etInstance.setEnabled(enabled);
-        if (etUser != null) etUser.setEnabled(enabled);
-        if (etPass != null) etPass.setEnabled(enabled);
+        if (steamLogin != null) steamLogin.setEnabled(enabled);
         if (etManifest != null) etManifest.setEnabled(enabled);
         if (cbKnownGood != null) cbKnownGood.setEnabled(enabled);
         if (etModsIds != null) etModsIds.setEnabled(enabled);
@@ -321,6 +323,7 @@ public class DownloadFragment extends Fragment implements SteamDownloadState.Vie
 
     @Override
     public void onFinished(String message) {
+        if (steamLogin != null) steamLogin.refresh();
         setControlsEnabled(true);
         if (progress != null) progress.setVisibility(View.GONE);
         if (btnCancel != null) btnCancel.setVisibility(View.GONE);

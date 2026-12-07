@@ -184,6 +184,16 @@
                     android:layout_height="wrap_content"
                     android:textSize="13sp"
                     android:text="@string/mods_copy" />
+
+                <!-- Check every Thunderstore mod for a newer version (ModUpdates), as RimDroid's button. -->
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_mods_check_updates"
+                    style="@style/Widget.Material3.Button.IconButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:contentDescription="@string/mods_update_check_all"
+                    android:tooltipText="@string/mods_update_check_all"
+                    app:icon="@drawable/ic_mod_update" />
             </LinearLayout>
 
             <!-- One row per mod, added by ModsFragment: name + version, the author under it, and a switch. -->

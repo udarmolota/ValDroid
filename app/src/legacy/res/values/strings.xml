@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The legacy flavor (Unity 6000.0.75f1 player, older Valheim versions): its own name on the home
+     screen, so it is not mistaken for the main app installed next to it. -->
+<resources>
+    <string name="app_name" translatable="false">ValDroid Legacy</string>
+</resources>

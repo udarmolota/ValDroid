@@ -40,12 +40,21 @@ import in.dragonbra.javasteam.steam.steamclient.callbacks.DisconnectedCallback;
  * The same sign-in also sends the game's Steam achievements when that is on (SteamStatsSync), before
  * the game starts; without crossplay the session then ends right away. A failed achievements sync
  * does not stop the launch.
+ *
+ * Steam playtime (2026-12): with that on, the session stays up while the game runs, marked as playing
+ * Valheim (ClientGamesPlayed), and Steam counts the hours; it ends when the game's process is gone.
+ * The sign-in is a SteamLogin (PR #26): a saved session signs in without Steam Mobile, and a sign-in
+ * with "Remember" ticked saves one (encrypted, SteamSessionStore).
  */
 public class SteamTicketLogin implements Runnable {
     private static final String TAG = "ValDroid/Crossplay";
     private static final int VALHEIM = 892970;
     /** How long the Steam session outlives the ticket: game start (about a minute) plus PlayFab's check. */
     public static final long HOLD_MS = 5 * 60 * 1000L;
+    /** Playtime: how long to wait for the game's process to appear (the first start builds an archive). */
+    private static final long GAME_START_WAIT_MS = 10 * 60 * 1000L;
+    /** Playtime: a cap, in case the process check never sees the game end. */
+    private static final long PLAY_MAX_MS = 24L * 60 * 60 * 1000;
 
     /** What the game gets: its SteamID and name, the file the ticket is in, and the achievements sync. */
     public static final class Result {
@@ -72,9 +81,11 @@ public class SteamTicketLogin implements Runnable {
         void onFailed(String message);
     }
 
-    private final String username, password;
+    private final SteamLogin login;
     private final File ticketFile;   // null: no crossplay
     private final File statsFile;    // null: no achievements sync
+    /** Playtime: whether the game's process is running; null = no playtime this launch. */
+    private final java.util.function.BooleanSupplier gameRunning;
     private final Listener listener;
     private SteamClient steamClient;
     private CallbackManager manager;
@@ -85,11 +96,12 @@ public class SteamTicketLogin implements Runnable {
     private volatile String persona;
     private final CountDownLatch accountInfo = new CountDownLatch(1);
 
-    public SteamTicketLogin(String username, String password, File ticketFile, File statsFile, Listener listener) {
-        this.username = username;
-        this.password = password;
+    public SteamTicketLogin(SteamLogin login, File ticketFile, File statsFile,
+                            java.util.function.BooleanSupplier gameRunning, Listener listener) {
+        this.login = login;
         this.ticketFile = ticketFile;
         this.statsFile = statsFile;
+        this.gameRunning = gameRunning;
         this.listener = listener;
     }
 
@@ -134,34 +146,31 @@ public class SteamTicketLogin implements Runnable {
 
     private void onConnected() {
         try {
-            AuthSessionDetails details = new AuthSessionDetails();
-            details.username = username;
-            details.password = password;
-            details.persistentSession = false;
-            details.deviceFriendlyName = "ValDroid";
-            details.authenticator = new PushAuthenticator();
-            CredentialsAuthSession session =
-                    new SteamAuthentication(steamClient).beginAuthSessionViaCredentials(details).get();
-            listener.onProgress("approve");
-            AuthPollResult poll = session.pollingWaitForResult().get();
+            // A saved session logs on straight away; otherwise the password sign-in, approved in Steam
+            // Mobile (the Steam Guard code prompt as a fallback), and with "Remember" a session to save.
+            LogOnDetails lod = login.logOnDetails(steamClient, new SteamDownloadSpike.Listener() {
+                @Override public CompletableFuture<String> requestSteamGuardCode(boolean wrong, String email) {
+                    return listener.requestSteamGuardCode(wrong, email);
+                }
+                @Override public void onProgress(String message) { listener.onProgress("approve"); }
+                @Override public void onDone(String message) {}
+            }, 153);   // apart from the downloader's 149 and the cloud's 151
             if (cancelled) { running = false; return; }
-            LogOnDetails lod = new LogOnDetails();
-            lod.setUsername(poll.getAccountName());
-            lod.setAccessToken(poll.getRefreshToken());
-            lod.setLoginID(153);   // apart from the downloader's 149 and the cloud's 151
             steamUser.logOn(lod);
         } catch (Throwable t) {
-            fail(String.valueOf(t.getMessage()));
+            fail(SteamLogin.authError(t));
             running = false;
         }
     }
 
     private void onLoggedOn(LoggedOnCallback cb) {
         if (cb.getResult() != EResult.OK) {
-            fail("Steam: " + cb.getResult());
+            fail(login.logonRejected(cb.getResult()));
             running = false;
             return;
         }
+        String saved = login.logonSucceeded();   // "Remember": the session saved (or why not)
+        if (saved != null) Log.i(TAG, saved);
         synchronized (this) {
             if (started) return;
             started = true;
@@ -187,6 +196,7 @@ public class SteamTicketLogin implements Runnable {
             if (ticketFile == null) {
                 accountInfo.await(5, TimeUnit.SECONDS);
                 listener.onReady(new Result(steamClient.getSteamID().convertToUInt64(), persona, null, sent, syncError));
+                holdForPlaytime(0L);
                 return;
             }
             listener.onProgress("ticket");
@@ -202,9 +212,9 @@ public class SteamTicketLogin implements Runnable {
                 return;
             }
             listener.onReady(new Result(steamId, persona, ticketFile, sent, syncError));
-            // Holding the session keeps the ticket valid while the game starts and logs in.
-            long until = System.currentTimeMillis() + HOLD_MS;
-            while (!cancelled && System.currentTimeMillis() < until) Thread.sleep(1000);
+            // Holding the session keeps the ticket valid while the game starts and logs in; with
+            // playtime on, for the whole game.
+            holdForPlaytime(HOLD_MS);
         } catch (Throwable t) {
             Log.e(TAG, "Steam ticket failed", t);
             if (ticketFile != null) ticketFile.delete();
@@ -212,6 +222,38 @@ public class SteamTicketLogin implements Runnable {
         } finally {
             // Not ticket.close(): that would cancel the ticket at Steam while the game may still use it.
             running = false;
+        }
+    }
+
+    /**
+     * Keeps the session up for at least {@code minMs} (the crossplay ticket); with playtime on, also
+     * while the game runs, marked as playing Valheim so Steam counts the time: it waits for the game's
+     * process to appear, then for it to go. Ends early when the connection drops or on cancel.
+     */
+    private void holdForPlaytime(long minMs) throws InterruptedException {
+        long start = System.currentTimeMillis();
+        boolean playing = false;
+        try {
+            if (gameRunning != null && running && !cancelled) {
+                SteamStatsSync.setPlaying(steamClient, true);
+                playing = true;
+                Log.i(TAG, "Steam playtime: playing Valheim");
+                boolean seen = false;
+                while (running && !cancelled && System.currentTimeMillis() - start < PLAY_MAX_MS) {
+                    boolean up = gameRunning.getAsBoolean();
+                    if (up) seen = true;
+                    else if (seen || System.currentTimeMillis() - start > GAME_START_WAIT_MS) break;
+                    Thread.sleep(5000);
+                }
+                Log.i(TAG, "Steam playtime: game ended after "
+                        + ((System.currentTimeMillis() - start) / 60000) + " min"
+                        + (running ? "" : " (connection lost)"));
+            }
+            while (running && !cancelled && System.currentTimeMillis() - start < minMs) Thread.sleep(1000);
+        } finally {
+            if (playing && running) {
+                try { SteamStatsSync.setPlaying(steamClient, false); } catch (Throwable ignored) {}
+            }
         }
     }
 

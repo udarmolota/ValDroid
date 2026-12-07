@@ -33,8 +33,8 @@ android {
         applicationId "com.valdroid"
         minSdk = 30
         targetSdk = 35
-        versionCode 16
-        versionName "0.2.1"
+        versionCode 17
+        versionName "0.2.2"
         // JavaSteam + protobuf + kotlin push us past the 64K method limit. minSdk 30 has
         // native multidex, but the build still needs this flag to split the dex.
         multiDexEnabled true
@@ -58,6 +58,27 @@ android {
     buildFeatures {
         viewBinding true
         buildConfig true   // expose BuildConfig.VERSION_NAME/CODE (used in the launch-config log)
+    }
+
+    // Two APKs from one code base (temporary, 2026-12), one per Unity player the native engine carries
+    // (the :unity module has the same flavors): Valheim's November 2026 update moved the game from
+    // Unity 6000.0.75f1 to 6000.0.85f, and a player opens only its own Unity's data. "current" runs
+    // today's Valheim; "legacy" keeps the older versions some players stay on (mods, offline copies).
+    // Legacy is a separate app next to the main one: own package, own instances.
+    flavorDimensions = ["player"]
+    productFlavors {
+        current {
+            dimension "player"
+            buildConfigField "String", "UNITY_PLAYER", "\"6000.0.85f2\""
+            buildConfigField "boolean", "LEGACY_PLAYER", "false"
+        }
+        legacy {
+            dimension "player"
+            applicationIdSuffix ".legacy"
+            versionNameSuffix "-legacy"
+            buildConfigField "String", "UNITY_PLAYER", "\"6000.0.75f1\""
+            buildConfigField "boolean", "LEGACY_PLAYER", "true"
+        }
     }
 
     externalNativeBuild {

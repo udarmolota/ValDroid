@@ -36,6 +36,15 @@
             android:inputType="textPassword" />
     </com.google.android.material.textfield.TextInputLayout>
 
+    <!-- The session saved for the next launches too (SteamSessionStore), shared with the download and
+         Steam Cloud screens; off by default. -->
+    <CheckBox
+        android:id="@+id/cb_crossplay_remember"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="@string/steam_session_remember" />
+
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

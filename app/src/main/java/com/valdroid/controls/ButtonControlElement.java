@@ -714,7 +714,8 @@ public class ButtonControlElement extends AbstractControlElement {
             boolean editMode = parentView.isEditMode();
             boolean toggledOn = getToggle() && ButtonControlElement.this.isToggledOn && !editMode;
             boolean pressed = ButtonControlElement.this.pointerId != -1 && !editMode;
-            int ringColor = toggledOn ? TOGGLE_ON_COLOR : this.color;
+            int face = ControlElementDescription.consoleFaceColor(ButtonControlElement.this.bindings);
+            int ringColor = toggledOn ? TOGGLE_ON_COLOR : (face != 0 ? face : this.color);
 
             if (this.type == Type.BUTTON_RECT) {
                 this.console.roundRect(this.consoleRect, this.height * CONSOLE_CORNER_K);

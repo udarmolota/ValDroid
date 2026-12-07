@@ -23,10 +23,29 @@ public class ControlElementDescription {
         OUTLINE,
         FILLED,
         GLASS,
-        // Dark see-through body, thin glowing ring in the element colour, white label (see
-        // ConsolePainter). Appended last: layouts store the name, and an older app that does not
-        // know it reads it as null, which sanitize() turns into DEFAULT_STYLE.
+        // The look of a console gamepad drawn on glass, as Zomdroid's (2026-12): a pale see-through
+        // fill, a thin contour in the element colour (A/B/X/Y in their gamepad colours), a white
+        // label, rounded rectangles, a d-pad of four round keys (see ConsolePainter). The default
+        // gamepad layout uses it. Appended last: layouts store the name, and an older app that does
+        // not know it reads it as null, which sanitize() turns into DEFAULT_STYLE.
         CONSOLE
+    }
+
+    /**
+     * CONSOLE style only: A/B/X/Y in the gamepad's own colours (green, red, blue, yellow), whatever
+     * the layout says; 0 for any other button. Other styles draw them in the button's colour.
+     */
+    public static int consoleFaceColor(Iterable<GLFWBinding> bindings) {
+        for (GLFWBinding b : bindings) {
+            switch (b) {
+                case GAMEPAD_BUTTON_A: return 0xFF60C040;
+                case GAMEPAD_BUTTON_B: return 0xFFE04040;
+                case GAMEPAD_BUTTON_X: return 0xFF4090F0;
+                case GAMEPAD_BUTTON_Y: return 0xFFF0C830;
+                default: break;
+            }
+        }
+        return 0;
     }
 
     /**

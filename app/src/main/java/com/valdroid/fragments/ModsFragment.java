@@ -94,7 +94,10 @@ public class ModsFragment extends Fragment {
         a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         spInstance.setAdapter(a);
         spInstance.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            @Override public void onItemSelected(AdapterView<?> p, View view, int pos, long id) { refresh(); }
+            @Override public void onItemSelected(AdapterView<?> p, View view, int pos, long id) {
+                updates.clear();   // update marks belong to the instance they were checked in
+                refresh();
+            }
             @Override public void onNothingSelected(AdapterView<?> p) {}
         });
 
@@ -116,6 +119,7 @@ public class ModsFragment extends Fragment {
         btnEnableAll.setOnClickListener(x -> confirmSetAll(true));
         btnDisableAll.setOnClickListener(x -> confirmSetAll(false));
         btnExport.setOnClickListener(x -> pickModsToExport());
+        v.findViewById(R.id.btn_mods_check_updates).setOnClickListener(x -> checkAllUpdates());
         v.findViewById(R.id.btn_mods_copy).setOnClickListener(x -> pickModsToCopy());
         refresh();
     }
@@ -193,6 +197,36 @@ public class ModsFragment extends Fragment {
         });
         row.addView(sw);
 
+        // Update check, as RimDroid's Workshop button: only for mods from Thunderstore (ModUpdates).
+        // Grey: not checked or up to date (fainter); green: a newer version, a tap offers it.
+        if (com.valdroid.ModUpdates.checkable(m)) {
+            android.widget.ImageButton upd = new android.widget.ImageButton(requireContext());
+            upd.setImageResource(R.drawable.ic_mod_update);
+            android.util.TypedValue tvu = new android.util.TypedValue();
+            requireContext().getTheme().resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, tvu, true);
+            upd.setBackgroundResource(tvu.resourceId);
+            upd.setContentDescription(getString(R.string.mods_update_check));
+            com.valdroid.ModUpdates.Result st = updates.get(m.id());
+            boolean busy = checking.contains(m.id());
+            boolean newer = st != null && st.status == com.valdroid.ModUpdates.Status.UPDATE;
+            if (newer) {
+                upd.setImageTintList(android.content.res.ColorStateList.valueOf(0xFF4CAF50));
+            } else {
+                requireContext().getTheme().resolveAttribute(com.google.android.material.R.attr.colorOnSurfaceVariant, tvu, true);
+                upd.setImageTintList(android.content.res.ColorStateList.valueOf(tvu.data));
+            }
+            upd.setAlpha(busy ? 0.3f : st != null && st.status == com.valdroid.ModUpdates.Status.CURRENT ? 0.45f : 1f);
+            upd.setEnabled(!busy);
+            upd.setOnClickListener(x -> {
+                com.valdroid.ModUpdates.Result now = updates.get(m.id());
+                if (now != null && now.status == com.valdroid.ModUpdates.Status.UPDATE)
+                    offerUpdates(gi, java.util.Collections.singletonList(m));
+                else checkUpdates(gi, java.util.Collections.singletonList(m), false);
+            });
+            int sz = Math.round(40 * getResources().getDisplayMetrics().density);
+            row.addView(upd, new LinearLayout.LayoutParams(sz, sz));
+        }
+
         // Delete: a visible button, since a long press on the row was not discoverable. It stays
         // usable while mod support is off, so a player can clean up the list without enabling it.
         android.widget.ImageButton del = new android.widget.ImageButton(requireContext());
@@ -223,6 +257,119 @@ public class ModsFragment extends Fragment {
                 .setPositiveButton(R.string.mod_delete_confirm, (d, w) -> {
                     ModManager.delete(new File(gi.getGamePath()), m);
                     refresh();
+                })
+                .show();
+    }
+
+    // ---- updates from Thunderstore (ModUpdates), as RimDroid's Workshop updates ----
+
+    /** Answers of the update check and the mods being asked, by mod id (folder name). */
+    private final java.util.Map<String, com.valdroid.ModUpdates.Result> updates = new java.util.HashMap<>();
+    private final java.util.Set<String> checking = new java.util.HashSet<>();
+
+    private void checkAllUpdates() {
+        GameInstance gi = current();
+        if (gi == null) return;
+        List<ModManager.Mod> mods = new ArrayList<>();
+        for (ModManager.Mod m : ModManager.list(new File(gi.getGamePath())))
+            if (com.valdroid.ModUpdates.checkable(m)) mods.add(m);
+        if (mods.isEmpty()) {
+            Toast.makeText(requireContext(), R.string.mods_update_none_checkable, Toast.LENGTH_LONG).show();
+            return;
+        }
+        checkUpdates(gi, mods, true);
+    }
+
+    /**
+     * Compares the mods with the Thunderstore catalog off the main thread. The catalog is downloaded
+     * again first when older than a day — straight away on Wi-Fi, after asking on mobile data; without
+     * a fresh one the copy on the phone is used. {@code summary}: then say how many have updates.
+     */
+    private void checkUpdates(GameInstance gi, List<ModManager.Mod> mods, boolean summary) {
+        android.content.Context app = requireContext().getApplicationContext();
+        boolean stale = !com.valdroid.ThunderstoreIndex.hasCache(app)
+                || com.valdroid.ThunderstoreIndex.age(app) > com.valdroid.ThunderstoreIndex.MAX_AGE_MS;
+        if (stale && !ThunderstoreFragment.onWifi(app)) {
+            boolean haveOld = com.valdroid.ThunderstoreIndex.hasCache(app);
+            AlertDialog.Builder b = new AlertDialog.Builder(requireContext())
+                    .setTitle(R.string.ts_mobile_title)
+                    .setMessage(R.string.ts_mobile_message)
+                    .setPositiveButton(R.string.ts_load, (d, w) -> runCheck(gi, mods, summary, true));
+            if (haveOld) b.setNeutralButton(R.string.mods_update_use_saved, (d, w) -> runCheck(gi, mods, summary, false));
+            b.setNegativeButton(android.R.string.cancel, null).show();
+            return;
+        }
+        runCheck(gi, mods, summary, stale);
+    }
+
+    private void runCheck(GameInstance gi, List<ModManager.Mod> mods, boolean summary, boolean download) {
+        android.content.Context app = requireContext().getApplicationContext();
+        for (ModManager.Mod m : mods) checking.add(m.id());
+        refresh();
+        if (summary) Toast.makeText(app, R.string.mods_update_checking, Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            java.util.Map<String, com.valdroid.ModUpdates.Result> result = null;
+            try {
+                result = com.valdroid.ModUpdates.check(mods,
+                        com.valdroid.ModUpdates.catalog(app, download ? com.valdroid.ThunderstoreIndex.MAX_AGE_MS : Long.MAX_VALUE));
+            } catch (Exception e) {
+                android.util.Log.w("ValDroid/Mods", "update check failed", e);
+            }
+            final java.util.Map<String, com.valdroid.ModUpdates.Result> res = result;
+            main.post(() -> {
+                for (ModManager.Mod m : mods) checking.remove(m.id());
+                if (res != null) updates.putAll(res);
+                if (!isAdded()) return;
+                refresh();
+                if (res == null) {
+                    Toast.makeText(app, R.string.mods_update_failed, Toast.LENGTH_LONG).show();
+                    return;
+                }
+                List<ModManager.Mod> outdated = new ArrayList<>();
+                for (ModManager.Mod m : mods) {
+                    com.valdroid.ModUpdates.Result r = res.get(m.id());
+                    if (r != null && r.status == com.valdroid.ModUpdates.Status.UPDATE) outdated.add(m);
+                }
+                if (summary) {
+                    if (outdated.isEmpty()) Toast.makeText(app, R.string.mods_update_all_current, Toast.LENGTH_LONG).show();
+                    else offerUpdates(gi, outdated);
+                } else if (mods.size() == 1) {
+                    com.valdroid.ModUpdates.Result r = res.get(mods.get(0).id());
+                    int msg = r == null || r.status == com.valdroid.ModUpdates.Status.UNKNOWN ? R.string.mods_update_not_in_catalog
+                            : r.status == com.valdroid.ModUpdates.Status.UPDATE ? R.string.mods_update_available_one
+                            : R.string.mods_update_current_one;
+                    Toast.makeText(app, msg, Toast.LENGTH_SHORT).show();
+                }
+            });
+        }, "ModUpdates").start();
+    }
+
+    /**
+     * "Updates for N mods: installed → newest", then the catalog's usual install into this instance
+     * (with whatever new dependencies the versions need). Mods that are off stay off; their settings
+     * stay as they are.
+     */
+    private void offerUpdates(GameInstance gi, List<ModManager.Mod> outdated) {
+        StringBuilder names = new StringBuilder();
+        List<com.valdroid.ThunderstoreClient.Pkg> pkgs = new ArrayList<>();
+        for (ModManager.Mod m : outdated) {
+            com.valdroid.ModUpdates.Result r = updates.get(m.id());
+            names.append("• ").append(m.name).append("  ").append(m.version != null ? m.version : "?")
+                    .append(" → ").append(r != null && r.latest != null ? r.latest : "?").append('\n');
+            pkgs.add(com.valdroid.ModUpdates.pkg(m.packageKey));
+        }
+        new AlertDialog.Builder(requireContext())
+                .setTitle(getString(R.string.mods_update_found, outdated.size()))
+                .setMessage(names.toString().trim())
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.mods_update_download, (d, w) -> {
+                    for (ModManager.Mod m : outdated) updates.remove(m.id());   // checked again afterwards
+                    ThunderstoreFragment.queueUpdates(pkgs);
+                    Bundle args = new Bundle();
+                    args.putString(ThunderstoreFragment.ARG_UPDATE_INSTANCE, gi.getName());
+                    View root = getView();
+                    if (root != null) androidx.navigation.Navigation.findNavController(root)
+                            .navigate(R.id.action_open_thunderstore, args);
                 })
                 .show();
     }

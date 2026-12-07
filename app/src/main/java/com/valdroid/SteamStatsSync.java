@@ -198,6 +198,11 @@ public final class SteamStatsSync {
         }
     }
 
+    /** Steam playtime (SteamTicketLogin): the session marked as playing Valheim, or not any more. */
+    public static void setPlaying(SteamClient client, boolean on) {
+        playing(client, on);
+    }
+
     private static void playing(SteamClient client, boolean on) {
         ClientMsgProtobuf<CMsgClientGamesPlayed.Builder> msg =
                 new ClientMsgProtobuf<>(CMsgClientGamesPlayed.class, EMsg.ClientGamesPlayed);

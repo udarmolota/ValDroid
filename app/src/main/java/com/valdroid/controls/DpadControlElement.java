@@ -30,6 +30,9 @@ public class DpadControlElement extends AbstractControlElement {
     private static final float DPAD_DEAD_ZONE = 0.3f;
     private final AbstractControlElement.Type type;
     private static final int OUTLINE_ALPHA = 70; // 120;
+    // CONSOLE keys' directions, index = bit 0x1 up, 0x2 right, 0x4 down, 0x8 left (as pressedMask).
+    private static final float[] KEY_DIR_X = { 0f, 1f, 0f, -1f };
+    private static final float[] KEY_DIR_Y = { -1f, 0f, 1f, 0f };
     //private static final float OUTLINE_EXTRA_PX = 5f;
     private static final float OUTLINE_EXTRA_PX = 1.25f; // or 1.5f
 
@@ -470,14 +473,16 @@ public class DpadControlElement extends AbstractControlElement {
         }
 
         /**
-         * CONSOLE style: every arm gets the button look (dark body, thin glowing ring in the
-         * d-pad colour) and a white arrow; a held direction is drawn pressed.
+         * CONSOLE style, as Zomdroid's: a round key on each arm (the button look: pale fill, thin
+         * contour in the d-pad colour) with a white arrow pointing its way; a held direction is
+         * drawn pressed. The keys sit where the arms' arrows were, a third of the size out.
          */
         private void drawConsole(@NonNull Canvas canvas) {
             boolean editMode = parentView.isEditMode();
+            float key = this.size / 6f, reach = this.size / 2f - key;
             for (int i = 0; i < 4; i++) {
                 boolean pressed = !editMode && (pressedMask & (1 << i)) != 0;
-                this.console.path(this.consoleArms[i]);
+                this.console.circle(this.centerX + KEY_DIR_X[i] * reach, this.centerY + KEY_DIR_Y[i] * reach, key);
                 this.console.drawBody(canvas, this.color, this.alpha, pressed);
                 this.console.drawRing(canvas, this.color, this.alpha, pressed, this.consoleRingWidth);
             }

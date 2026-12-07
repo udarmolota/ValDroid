@@ -63,11 +63,20 @@ public final class ModManager {
         public final String author;    // null when unknown
         public final boolean enabled;
         final File location;           // folder or .dll, under plugins or plugins_off
+        /**
+         * Thunderstore's "Namespace-Name" when the mod came from Thunderstore (the namespace the
+         * archive name gave, AUTHOR_FILE, and the manifest's own name): what the update check looks
+         * up in the catalog. Null for mods from elsewhere.
+         */
+        @androidx.annotation.Nullable public final String packageKey;
 
-        Mod(String name, String version, String author, boolean enabled, File location) {
+        Mod(String name, String version, String author, boolean enabled, File location, String packageKey) {
             this.name = name; this.version = version; this.author = author; this.enabled = enabled;
-            this.location = location;
+            this.location = location; this.packageKey = packageKey;
         }
+
+        /** The mod's folder (or .dll) name: stable across an update, unlike the display name. */
+        public String id() { return location.getName(); }
     }
 
     public static File bepinexDir(File gameDir) { return new File(gameDir, "BepInEx"); }
@@ -133,11 +142,29 @@ public final class ModManager {
         for (File f : entries) {
             if (f.isDirectory()) {
                 String[] nv = readManifest(new File(f, "manifest.json"));
-                into.add(new Mod(nv[0] != null ? nv[0] : f.getName(), nv[1], readAuthor(f), enabled, f));
+                into.add(new Mod(nv[0] != null ? nv[0] : f.getName(), nv[1], readAuthor(f), enabled, f, packageKey(f)));
             } else if (f.getName().toLowerCase(Locale.ROOT).endsWith(".dll")) {
                 String n = f.getName();
-                into.add(new Mod(n.substring(0, n.length() - 4), null, null, enabled, f));
+                into.add(new Mod(n.substring(0, n.length() - 4), null, null, enabled, f, null));
             }
+        }
+    }
+
+    /**
+     * "Namespace-Name" of a mod installed from a Thunderstore archive: the namespace kept in
+     * AUTHOR_FILE and the manifest's raw name (underscores, as Thunderstore spells it). Null when
+     * either is missing — a Nexus mod, or a zip renamed by hand.
+     */
+    private static String packageKey(File modDir) {
+        String ns = readSmall(new File(modDir, AUTHOR_FILE));
+        String json = readSmall(new File(modDir, "manifest.json"));
+        if (ns == null || ns.trim().isEmpty() || json == null) return null;
+        try {
+            if (json.startsWith("﻿")) json = json.substring(1);
+            String name = new JSONObject(json).optString("name", "").trim();
+            return name.isEmpty() ? null : ns.trim() + "-" + name;
+        } catch (Exception e) {
+            return null;
         }
     }
 
@@ -208,24 +235,50 @@ public final class ModManager {
      * </ul>
      */
     public static String install(Context ctx, Uri zip, File gameDir, String fallbackName) throws IOException {
-        byte[] data = readAll(ctx, zip);
-        List<String> names = entryNames(data);
+        // The archive is read from disk, one file at a time: holding it in memory (and each of its
+        // files once more) ran the launcher out of memory on big mods — PathOfValheim's 110+ MB asset
+        // bundle, 2026-11-27 — and left a half-written mod that showed as installed.
+        File copied = null;
+        File file;
+        if ("file".equals(zip.getScheme()) && zip.getPath() != null) {
+            file = new File(zip.getPath());
+        } else {
+            copied = new File(ctx.getCacheDir(), "mod_install.zip");
+            try (InputStream in = ctx.getContentResolver().openInputStream(zip)) {
+                if (in == null) throw new IOException("Cannot open " + zip);
+                copy(in, copied);
+            }
+            file = copied;
+        }
+        try (java.util.zip.ZipFile zf = new java.util.zip.ZipFile(file)) {
+            return install(zf, gameDir, fallbackName);
+        } catch (java.util.zip.ZipException e) {
+            throw new IOException("Not a zip archive, or a damaged one (" + e.getMessage() + ")");
+        } finally {
+            //noinspection ResultOfMethodCallIgnored
+            if (copied != null) copied.delete();
+        }
+    }
+
+    private static String install(java.util.zip.ZipFile zf, File gameDir, String fallbackName) throws IOException {
+        List<String> names = entryNames(zf);
         String wrapper = commonWrapper(names);
         // A pack of mods (exportZip): one folder per mod at the top, each with its manifest.
         if (wrapper.isEmpty()) {
             List<String> pack = packFolders(names);
             if (pack != null) {
                 List<String> installed = new ArrayList<>();
-                for (String folder : pack) installed.add(install(data, folder, gameDir, folder.substring(0, folder.length() - 1)));
+                for (String folder : pack) installed.add(install(zf, folder, gameDir, folder.substring(0, folder.length() - 1)));
                 return String.join(", ", installed);
             }
         }
-        String modName = install(data, wrapper, gameDir, fallbackName);
+        String modName = install(zf, wrapper, gameDir, fallbackName);
         // A Thunderstore archive is named Author-Mod-1.0.0: keep the author for the list.
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("^([A-Za-z0-9_]+)-[A-Za-z0-9_]+-\\d+(?:\\.\\d+)+$")
                 .matcher(fallbackName != null ? fallbackName : "");
         if (m.matches()) {
             File modDir = new File(new File(bepinexDir(gameDir), PLUGINS), modName);
+            if (!modDir.isDirectory()) modDir = new File(new File(bepinexDir(gameDir), PLUGINS_OFF), modName);   // kept off
             if (modDir.isDirectory()) writeSmall(new File(modDir, AUTHOR_FILE), m.group(1));
         }
         return modName;
@@ -244,10 +297,14 @@ public final class ModManager {
         return new ArrayList<>(tops);
     }
 
-    /** Installs the mod a zip holds under {@code wrapper} ("" = the whole zip). */
-    private static String install(byte[] data, String wrapper, File gameDir, String fallbackName) throws IOException {
+    /**
+     * Installs the mod a zip holds under {@code wrapper} ("" = the whole zip). Each file is streamed
+     * to its place. If anything fails half way, what was written is taken back (game files restored,
+     * the mod's folders deleted), so no partial mod is left looking installed.
+     */
+    private static String install(java.util.zip.ZipFile zf, String wrapper, File gameDir, String fallbackName) throws IOException {
         String modName = null, version = null;
-        byte[] manifest = extractOne(data, wrapper + "manifest.json");
+        byte[] manifest = extractOne(zf, wrapper + "manifest.json");
         if (manifest != null) {
             String[] nv = parseManifest(new String(manifest, StandardCharsets.UTF_8));
             modName = nv[0]; version = nv[1];
@@ -261,6 +318,8 @@ public final class ModManager {
         File modDir = new File(new File(root, PLUGINS), modName);
         File offDir = new File(new File(root, PLUGINS_OFF), modName);
         // An update replaces the previous copy wherever it was, and restores what it had replaced.
+        // A mod that was switched off stays off after an update (as RimDroid's Workshop updates).
+        boolean wasOff = offDir.exists() && !modDir.exists();
         if (offDir.exists()) { restoreGameFiles(gameDir, offDir); deleteRecursive(offDir); }
         if (modDir.exists()) { restoreGameFiles(gameDir, modDir); deleteRecursive(modDir); }
         mkdirs(modDir);
@@ -268,16 +327,16 @@ public final class ModManager {
         List<String> gameFiles = new ArrayList<>();
         int written = 0;
 
-        try (ZipInputStream zis = new ZipInputStream(new java.io.ByteArrayInputStream(data))) {
-            ZipEntry e;
-            while ((e = zis.getNextEntry()) != null) {
+        try {
+          java.util.Enumeration<? extends ZipEntry> entries = zf.entries();
+          while (entries.hasMoreElements()) {
+                ZipEntry e = entries.nextElement();
                 if (e.isDirectory()) continue;
                 String path = e.getName().replace('\\', '/');
                 if (!path.startsWith(wrapper)) continue;
                 path = path.substring(wrapper.length());
                 if (path.isEmpty() || !isSafeRelative(path)) continue;
-                byte[] body = readEntry(zis);
-                if (isNativeWindowsBinary(path, body)) continue;
+                if (isNativeWindowsBinary(path, head(zf, e))) continue;
 
                 String lower = path.toLowerCase(Locale.ROOT);
                 int slash = path.indexOf('/');
@@ -318,16 +377,30 @@ public final class ModManager {
                     out = new File(modDir, path);
                 }
                 mkdirs(out.getParentFile());
-                try (OutputStream os = new FileOutputStream(out)) { os.write(body); }
+                try (InputStream in = zf.getInputStream(e)) { copy(in, out); }
                 written++;
-            }
+          }
+        } catch (Throwable t) {
+            // Take back the half-installed mod: what it replaced in the game, then its folders.
+            try {
+                if (!gameFiles.isEmpty()) writeSmall(new File(modDir, GAME_FILES_LIST), String.join("\n", gameFiles));
+                restoreGameFiles(gameDir, modDir);
+            } catch (Throwable ignored) {}
+            deleteRecursive(modDir);
+            deleteRecursive(patchersDir);
+            Log.e(TAG, "Install of " + modName + " failed, taken back", t);
+            if (t instanceof IOException) throw (IOException) t;
+            throw new IOException("Install failed: " + t.getClass().getSimpleName()
+                    + (t.getMessage() != null ? ": " + t.getMessage() : ""), t);
         }
         if (!gameFiles.isEmpty()) writeSmall(new File(modDir, GAME_FILES_LIST), String.join("\n", gameFiles));
         if (written == 0) {
             deleteRecursive(modDir);
             throw new IOException("Nothing to install in this archive");
         }
-        Log.i(TAG, "Installed " + modName + (version != null ? " " + version : "") + ": " + written + " files");
+        if (wasOff && !modDir.renameTo(offDir)) Log.w(TAG, "Could not keep " + modName + " switched off");
+        Log.i(TAG, "Installed " + modName + (version != null ? " " + version : "") + ": " + written + " files"
+                + (wasOff ? ", kept off" : ""));
         return modName;
     }
 
@@ -595,23 +668,46 @@ public final class ModManager {
         return top;
     }
 
-    private static List<String> entryNames(byte[] data) throws IOException {
+    private static List<String> entryNames(java.util.zip.ZipFile zf) throws IOException {
         List<String> names = new ArrayList<>();
-        try (ZipInputStream zis = new ZipInputStream(new java.io.ByteArrayInputStream(data))) {
-            ZipEntry e;
-            while ((e = zis.getNextEntry()) != null) if (!e.isDirectory()) names.add(e.getName().replace('\\', '/'));
+        java.util.Enumeration<? extends ZipEntry> entries = zf.entries();
+        while (entries.hasMoreElements()) {
+            ZipEntry e = entries.nextElement();
+            if (!e.isDirectory()) names.add(e.getName().replace('\\', '/'));
         }
         if (names.isEmpty()) throw new IOException("Not a zip archive, or an empty one");
         return names;
     }
 
-    private static byte[] extractOne(byte[] data, String name) throws IOException {
-        try (ZipInputStream zis = new ZipInputStream(new java.io.ByteArrayInputStream(data))) {
-            ZipEntry e;
-            while ((e = zis.getNextEntry()) != null)
-                if (e.getName().replace('\\', '/').equalsIgnoreCase(name)) return readEntry(zis);
+    /** A small file of the archive (the manifest), by name, case ignored; null when absent. */
+    private static byte[] extractOne(java.util.zip.ZipFile zf, String name) throws IOException {
+        java.util.Enumeration<? extends ZipEntry> entries = zf.entries();
+        while (entries.hasMoreElements()) {
+            ZipEntry e = entries.nextElement();
+            if (!e.isDirectory() && e.getName().replace('\\', '/').equalsIgnoreCase(name)) {
+                try (InputStream in = zf.getInputStream(e)) { return readUpTo(in, 1 << 20); }
+            }
         }
         return null;
+    }
+
+    /**
+     * The start of a file of the archive, enough to tell a .NET assembly from native Windows code
+     * (PE headers sit in the first few hundred bytes); only for .dll / .exe, empty otherwise.
+     */
+    private static byte[] head(java.util.zip.ZipFile zf, ZipEntry e) throws IOException {
+        String lower = e.getName().toLowerCase(Locale.ROOT);
+        if (!lower.endsWith(".dll") && !lower.endsWith(".exe")) return new byte[0];
+        try (InputStream in = zf.getInputStream(e)) { return readUpTo(in, 64 * 1024); }
+    }
+
+    private static byte[] readUpTo(InputStream in, int max) throws IOException {
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int n;
+        while (bos.size() < max && (n = in.read(buf, 0, Math.min(buf.length, max - bos.size()))) > 0)
+            bos.write(buf, 0, n);
+        return bos.toByteArray();
     }
 
     private static String[] readManifest(File f) {
@@ -630,28 +726,6 @@ public final class ModManager {
         } catch (Exception e) {
             return new String[2];
         }
-    }
-
-    private static byte[] readAll(Context ctx, Uri uri) throws IOException {
-        try (InputStream in = ctx.getContentResolver().openInputStream(uri)) {
-            if (in == null) throw new IOException("Cannot open " + uri);
-            ByteArrayOutputStream bos = new ByteArrayOutputStream();
-            byte[] buf = new byte[65536];
-            int n;
-            while ((n = in.read(buf)) > 0) {
-                bos.write(buf, 0, n);
-                if (bos.size() > 512L * 1024 * 1024) throw new IOException("Archive too large for a mod");
-            }
-            return bos.toByteArray();
-        }
-    }
-
-    private static byte[] readEntry(ZipInputStream zis) throws IOException {
-        ByteArrayOutputStream bos = new ByteArrayOutputStream();
-        byte[] buf = new byte[65536];
-        int n;
-        while ((n = zis.read(buf)) > 0) bos.write(buf, 0, n);
-        return bos.toByteArray();
     }
 
     private static void copy(InputStream in, File out) throws IOException {

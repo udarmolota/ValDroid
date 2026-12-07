@@ -29,7 +29,7 @@ import java.util.List;
  */
 public class MultiplayerFragment extends Fragment {
     private Spinner spInstance;
-    private Switch swCrossplay, swAchievements;
+    private Switch swCrossplay, swAchievements, swPlaytime;
     private View tvNativeOnly;
     private android.widget.TextView tvAchievements;
     private android.widget.Button btnMyAchievements;
@@ -47,6 +47,7 @@ public class MultiplayerFragment extends Fragment {
         spInstance = v.findViewById(R.id.sp_mp_instance);
         swCrossplay = v.findViewById(R.id.sw_crossplay);
         swAchievements = v.findViewById(R.id.sw_steam_achievements);
+        swPlaytime = v.findViewById(R.id.sw_steam_playtime);
         tvNativeOnly = v.findViewById(R.id.tv_mp_native_only);
         tvAchievements = v.findViewById(R.id.tv_achievements_summary);
         btnMyAchievements = v.findViewById(R.id.btn_my_achievements);
@@ -78,6 +79,11 @@ public class MultiplayerFragment extends Fragment {
             GameInstance gi = current();
             if (gi != null) gi.settings().setSteamAchievements(on);
         });
+        swPlaytime.setOnCheckedChangeListener((b, on) -> {
+            if (binding) return;
+            GameInstance gi = current();
+            if (gi != null) gi.settings().setSteamPlaytime(on);
+        });
         refresh();
     }
 
@@ -95,6 +101,8 @@ public class MultiplayerFragment extends Fragment {
         swCrossplay.setEnabled(nativeEngine);
         swAchievements.setChecked(gi != null && gi.settings().isSteamAchievements());
         swAchievements.setEnabled(nativeEngine);
+        swPlaytime.setChecked(gi != null && gi.settings().isSteamPlaytime());
+        swPlaytime.setEnabled(nativeEngine);
         binding = false;
         tvNativeOnly.setVisibility(gi != null && !nativeEngine ? View.VISIBLE : View.GONE);
         fillAchievements(gi);

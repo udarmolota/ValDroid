@@ -193,6 +193,37 @@ public class ThunderstoreFragment extends Fragment {
                 });
         updateBar();
         startCatalog();
+
+        // Sent here by the Mods screen's update check: the queue already holds the mods to update;
+        // go straight to the usual confirmation for that instance (consumed once).
+        Bundle args = getArguments();
+        String updateFor = args != null ? args.getString(ARG_UPDATE_INSTANCE) : null;
+        if (updateFor != null && savedInstanceState == null) {
+            args.remove(ARG_UPDATE_INSTANCE);
+            GameInstanceManager.requireSingleton().reload();
+            for (GameInstance gi : GameInstanceManager.requireSingleton().getInstances())
+                if (gi.getName().equals(updateFor)) { resolve(gi); break; }
+        }
+    }
+
+    /** Argument: the instance whose mods the queue updates (ModsFragment's update check). */
+    public static final String ARG_UPDATE_INSTANCE = "update_instance";
+
+    /** The Mods screen's updates: they replace the queue, newest version of each. */
+    public static void queueUpdates(List<Pkg> pkgs) {
+        synchronized (QUEUE) {
+            QUEUE.clear();
+            for (Pkg p : pkgs) QUEUE.put(p.key(), p);
+        }
+    }
+
+    /** On Wi-Fi or a wire: the catalog downloads without asking. */
+    static boolean onWifi(Context c) {
+        ConnectivityManager cm = (ConnectivityManager) c.getSystemService(Context.CONNECTIVITY_SERVICE);
+        if (cm == null) return false;
+        NetworkCapabilities nc = cm.getNetworkCapabilities(cm.getActiveNetwork());
+        return nc != null && (nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+                || nc.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET));
     }
 
     @Override
@@ -347,11 +378,7 @@ public class ThunderstoreFragment extends Fragment {
     }
 
     private boolean onWifi() {
-        ConnectivityManager cm = (ConnectivityManager) requireContext().getSystemService(Context.CONNECTIVITY_SERVICE);
-        if (cm == null) return false;
-        NetworkCapabilities nc = cm.getNetworkCapabilities(cm.getActiveNetwork());
-        return nc != null && (nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
-                || nc.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET));
+        return onWifi(requireContext());
     }
 
     // ------------------------------------------------------------------ cards
@@ -689,6 +716,9 @@ public class ThunderstoreFragment extends Fragment {
         Context app = requireContext().getApplicationContext();
         File gameDir = new File(gi.getGamePath());
         File cache = new File(app.getCacheDir(), "thunderstore");
+        // The downloaded zips stay in Download/ValDroid/mods, so a mod can go into another instance
+        // or phone later without the network; a version already there is not downloaded again.
+        File kept = new File(com.valdroid.AppStorage.requireSingleton().getDownloadsDir(), "mods");
         TextView status = new TextView(requireContext());
         AlertDialog wait = progressDialog(status, "");
         setBusy(true);
@@ -700,14 +730,26 @@ public class ThunderstoreFragment extends Fragment {
                 String line = app.getString(R.string.ts_installing, i + 1, list.size(), label);
                 main.post(() -> status.setText(line));
                 File zip = null;
+                boolean temporary = false;
                 try {
-                    zip = ThunderstoreClient.download(r, cache);
+                    File saved = new File(kept, r.pkg + ".zip");
+                    if (saved.isFile() && saved.canRead() && saved.length() > 0) {
+                        zip = saved;   // this version was downloaded before
+                    } else if (!saved.exists() || saved.canWrite()) {
+                        zip = ThunderstoreClient.download(r, kept);
+                        com.valdroid.AppStorage.requireSingleton().publishToMediaIndex(zip, "application/zip");
+                    } else {
+                        // A copy an earlier installation of ValDroid made, which Android does not
+                        // let this one read or replace: download to the cache, as before.
+                        zip = ThunderstoreClient.download(r, cache);
+                        temporary = true;
+                    }
                     ModManager.install(app, Uri.fromFile(zip), gameDir, r.pkg.toString());
                     done.add(label + " " + r.pkg.version);
                 } catch (Exception e) {
                     failed.add(app.getString(R.string.ts_failed_line, label, String.valueOf(e.getMessage())));
                 } finally {
-                    if (zip != null) //noinspection ResultOfMethodCallIgnored
+                    if (temporary && zip != null) //noinspection ResultOfMethodCallIgnored
                         zip.delete();
                 }
             }
@@ -723,6 +765,7 @@ public class ThunderstoreFragment extends Fragment {
                 StringBuilder msg = new StringBuilder();
                 for (String d : done) msg.append("✓ ").append(d).append('\n');
                 for (String f : failed) msg.append(f).append('\n');
+                if (!done.isEmpty()) msg.append('\n').append(getString(R.string.ts_saved_to, kept.getAbsolutePath()));
                 if (!gi.settings().isModSupport()) msg.append('\n').append(getString(R.string.ts_mods_off));
                 dialog().setTitle(failed.isEmpty() ? R.string.ts_done_title : R.string.ts_done_some)
                         .setMessage(msg.toString().trim())

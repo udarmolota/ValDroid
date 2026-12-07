@@ -4,5 +4,11 @@
     "build": 26249040,
     "manifest": "4702704970510748940",
     "unity": "6000.0.75f1"
+  },
+  "valheim_current": {
+    "version": "1.0.32",
+    "build": 0,
+    "manifest": "853228340114251592",
+    "unity": "6000.0.85f1"
   }
 }

@@ -143,6 +143,9 @@ public final class ReportInfo {
 
         // --- Build ---
         line(sb, "valdroid", buildId());
+        // Which of the two APKs (app/build.gradle flavors): each native engine opens one Unity's data.
+        line(sb, "apk", (BuildConfig.LEGACY_PLAYER ? "legacy" : "current") + ", native engine Unity "
+                + BuildConfig.UNITY_PLAYER);
         appendPackageInfo(sb, ctx, fmt);
 
         // --- Install location ---
@@ -177,6 +180,10 @@ public final class ReportInfo {
             line(sb, "missing files", missing);
             line(sb, "download", gi.isDownloadUnfinished() ? "UNFINISHED (download marker present)" : "(none)");
             line(sb, "game version", gameVersion(gi));
+            String unity = com.valdroid.game.GameUnityVersion.of(new File(gi.getGamePath()));
+            line(sb, "game Unity", unity == null ? "unknown" : unity
+                    + (com.valdroid.game.GameUnityVersion.matchesPlayer(unity) ? " (this APK's native engine)"
+                       : " (NOT this APK's native engine, " + BuildConfig.UNITY_PLAYER + ")"));
             line(sb, "box64", box64Banner(gi));
         }
 

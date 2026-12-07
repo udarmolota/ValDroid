@@ -44,10 +44,24 @@ android {
         }
     }
 
+    // Two Unity players, one per flavor (temporary, 2026-12): Valheim's builds need the player of the
+    // Unity they were made with, and the November 2026 update moved the game to 6000.0.85f. "current"
+    // carries 6000.0.85f2 (unity/prepared), "legacy" 6000.0.75f1 (unity/prepared-legacy) for the
+    // older game versions players stay on. The app has the same flavors and picks the matching one.
+    flavorDimensions = ["player"]
+    productFlavors {
+        current { dimension "player" }
+        legacy { dimension "player" }
+    }
+
     sourceSets {
-        main {
+        current {
             jniLibs.srcDirs += ['prepared/jniLibs']
             assets.srcDirs += ['prepared/assets']
+        }
+        legacy {
+            jniLibs.srcDirs += ['prepared-legacy/jniLibs']
+            assets.srcDirs += ['prepared-legacy/assets']
         }
     }
 
@@ -58,11 +72,17 @@ android {
 }
 
 dependencies {
-    implementation files('prepared/libs/unity-classes.jar')
+    // Each player's own Java side: the two versions' classes differ (obfuscated names included), so
+    // each flavor compiles against and ships only its own.
+    currentImplementation files('prepared/libs/unity-classes.jar')
+    legacyImplementation files('prepared-legacy/libs/unity-classes.jar')
     // PlayFab Party's Java side (crossplay; tools/unity-native/prepare_party.sh). Reached by reflection
     // and from its native library, so a prepared folder from before it only lacks crossplay.
     if (file('prepared/libs/playfab-party.jar').exists()) {
-        implementation files('prepared/libs/playfab-party.jar')
+        currentImplementation files('prepared/libs/playfab-party.jar')
+    }
+    if (file('prepared-legacy/libs/playfab-party.jar').exists()) {
+        legacyImplementation files('prepared-legacy/libs/playfab-party.jar')
     }
     implementation 'androidx.games:games-frame-pacing:1.10.0'
 }

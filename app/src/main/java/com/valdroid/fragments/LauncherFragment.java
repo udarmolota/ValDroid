@@ -308,6 +308,13 @@ public class LauncherFragment extends Fragment {
     private void showInstanceMenu(View anchor, GameInstance gi) {
         android.widget.PopupMenu pm = new android.widget.PopupMenu(requireContext(), anchor);
         pm.getMenuInflater().inflate(R.menu.menu_game_instance, pm.getMenu());
+        // Delete is destructive: its title in the theme's error red, as a warning.
+        android.view.MenuItem del = pm.getMenu().findItem(R.id.action_instance_delete);
+        android.text.SpannableString delTitle = new android.text.SpannableString(del.getTitle());
+        delTitle.setSpan(new android.text.style.ForegroundColorSpan(
+                        androidx.core.content.ContextCompat.getColor(requireContext(), R.color.md_theme_error)),
+                0, delTitle.length(), 0);
+        del.setTitle(delTitle);
         pm.setOnMenuItemClickListener(item -> {
             int id = item.getItemId();
             if (id == R.id.action_instance_storage)  { openInstanceStorage(gi); return true; }
@@ -435,6 +442,39 @@ public class LauncherFragment extends Fragment {
         startGame(gi);
     }
 
+    /**
+     * The game's Unity is not this APK's player: an older game needs ValDroid Legacy, a newer one the
+     * main ValDroid (or a later version of it). Offers the box64 + native Mono engine, which runs any
+     * version; switching it is the player's tap, asked here.
+     */
+    private void showUnityMismatch(GameInstance gi, String gameUnity) {
+        int cmp = com.valdroid.game.GameUnityVersion.compareToPlayer(gameUnity);
+        String message;
+        if (cmp < 0 && !com.valdroid.BuildConfig.LEGACY_PLAYER) {
+            message = getString(R.string.unity_mismatch_older, gameUnity, com.valdroid.BuildConfig.UNITY_PLAYER);
+        } else if (cmp > 0 && com.valdroid.BuildConfig.LEGACY_PLAYER) {
+            message = getString(R.string.unity_mismatch_newer_legacy, gameUnity, com.valdroid.BuildConfig.UNITY_PLAYER);
+        } else {
+            message = getString(R.string.unity_mismatch_unsupported, gameUnity, com.valdroid.BuildConfig.UNITY_PLAYER);
+        }
+        // Real buttons, not text links (as the Steam sign-in windows): the way out is the point here.
+        new com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext(), R.style.ThemeOverlay_ValDroid_Dialog_Buttons)
+                .setTitle(R.string.unity_mismatch_title)
+                .setMessage(message)
+                .setPositiveButton(R.string.unity_mismatch_use_box64, (d, w) -> {
+                    gi.settings().setEngine(com.valdroid.InstanceSettings.ENGINE_BOX64_MONO);
+                    startGame(gi);
+                })
+                .setNeutralButton(R.string.unity_mismatch_github, (d, w) -> {
+                    try {
+                        startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,
+                                android.net.Uri.parse("https://github.com/udarmolota/ValDroid/releases")));
+                    } catch (Exception ignored) {}
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
     private void startGame(GameInstance gi) {
         LauncherPreferences.requireSingleton().setLastInstanceName(gi.getName());
         clearLog();
@@ -446,6 +486,15 @@ public class LauncherFragment extends Fragment {
                 + (nativeEngine ? "native engine"
                    : engine == com.valdroid.InstanceSettings.ENGINE_BOX64_MONO ? "box64 + native Mono" : "box64 (full emulation)"));
         if (nativeEngine) {
+            // The native engine is one Unity player; a game made with another Unity cannot start on
+            // it ("Unable to initialize Unity engine"). Say so and what to do instead.
+            String gameUnity = com.valdroid.game.GameUnityVersion.of(new java.io.File(gi.getGamePath()));
+            com.valdroid.LauncherLog.line("game Unity " + gameUnity + ", native engine player "
+                    + com.valdroid.BuildConfig.UNITY_PLAYER);
+            if (gameUnity != null && !com.valdroid.game.GameUnityVersion.matchesPlayer(gameUnity)) {
+                showUnityMismatch(gi, gameUnity);
+                return;
+            }
             startNativeEngine(gi);
             return;
         }
@@ -471,8 +520,15 @@ public class LauncherFragment extends Fragment {
 
     // Native engine (experimental): with Crossplay on, the Steam sign-in comes first (askCrossplaySignIn).
     private void startNativeEngine(GameInstance gi) {
-        if (gi.settings().isCrossplay() || gi.settings().isSteamAchievements()) askCrossplaySignIn(gi);
-        else launchNativeEngine(requireContext().getApplicationContext(), gi, null);
+        if (!gi.settings().isCrossplay() && !gi.settings().isSteamAchievements() && !gi.settings().isSteamPlaytime()) {
+            launchNativeEngine(requireContext().getApplicationContext(), gi, null);
+            return;
+        }
+        // A remembered Steam sign-in (here or on the download / Steam Cloud screens) signs in without
+        // asking; otherwise the login form, with "Remember" for next time.
+        com.valdroid.SteamLogin saved = com.valdroid.SteamLogin.saved(requireContext());
+        if (saved != null) runCrossplaySignIn(gi, saved);
+        else askCrossplaySignIn(gi);
     }
 
     // ---- Steam sign-in before a launch: crossplay and/or achievements -------------------
@@ -483,6 +539,7 @@ public class LauncherFragment extends Fragment {
         View form = getLayoutInflater().inflate(R.layout.dialog_crossplay_login, null);
         com.google.android.material.textfield.TextInputEditText etUser = form.findViewById(R.id.et_crossplay_user);
         com.google.android.material.textfield.TextInputEditText etPass = form.findViewById(R.id.et_crossplay_pass);
+        android.widget.CheckBox cbRemember = form.findViewById(R.id.cb_crossplay_remember);
         String lastLogin = LauncherPreferences.requireSingleton().getSteamLoginName();
         etUser.setText(lastLogin);
         if (!lastLogin.isEmpty()) etPass.requestFocus();
@@ -503,7 +560,7 @@ public class LauncherFragment extends Fragment {
             }
             LauncherPreferences.requireSingleton().setSteamLoginName(user);
             dialog.dismiss();
-            runCrossplaySignIn(gi, user, pass);
+            runCrossplaySignIn(gi, com.valdroid.SteamLogin.credentials(app, user, pass, cbRemember.isChecked()));
         }));
         dialog.show();
     }
@@ -513,8 +570,11 @@ public class LauncherFragment extends Fragment {
      * session outlives the launch by a few minutes; the keep-alive service holds the app's process
      * for that time (and while the player is away approving in Steam Mobile).
      */
-    private void runCrossplaySignIn(GameInstance gi, String user, String pass) {
+    private void runCrossplaySignIn(GameInstance gi, com.valdroid.SteamLogin steamLogin) {
         android.content.Context app = requireContext().getApplicationContext();
+        boolean playtime = gi.settings().isSteamPlaytime();
+        // Playtime: the game runs in its own process (":unity"); the Steam session follows it.
+        java.util.function.BooleanSupplier gameRunning = playtime ? () -> nativeGameRunning(app) : null;
         androidx.appcompat.app.AlertDialog waiting =
                 new com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext(), R.style.ThemeOverlay_ValDroid_Dialog_Buttons)
                         .setTitle(R.string.crossplay_signin_title)
@@ -522,9 +582,10 @@ public class LauncherFragment extends Fragment {
                         .setCancelable(false)
                         .create();
         com.valdroid.SteamTicketLogin[] login = new com.valdroid.SteamTicketLogin[1];
-        login[0] = new com.valdroid.SteamTicketLogin(user, pass,
+        login[0] = new com.valdroid.SteamTicketLogin(steamLogin,
                 gi.settings().isCrossplay() ? com.valdroid.game.NativeEngine.steamTicketFile(gi) : null,
                 gi.settings().isSteamAchievements() ? com.valdroid.game.NativeEngine.steamStatsFile(gi) : null,
+                gameRunning,
                 new com.valdroid.SteamTicketLogin.Listener() {
             @Override
             public java.util.concurrent.CompletableFuture<String> requestSteamGuardCode(boolean prevWrong, String email) {
@@ -596,7 +657,8 @@ public class LauncherFragment extends Fragment {
         waiting.setButton(androidx.appcompat.app.AlertDialog.BUTTON_NEGATIVE, getString(android.R.string.cancel),
                 (d, w) -> login[0].cancel());
         waiting.show();
-        com.valdroid.DownloadKeepAliveService.start(app, app.getString(R.string.crossplay_keepalive));
+        com.valdroid.DownloadKeepAliveService.start(app, app.getString(
+                playtime ? R.string.steam_playtime_keepalive : R.string.crossplay_keepalive));
         new Thread(() -> {
             try {
                 login[0].run();
@@ -604,6 +666,16 @@ public class LauncherFragment extends Fragment {
                 com.valdroid.DownloadKeepAliveService.stop(app);
             }
         }, "CrossplaySignIn").start();
+    }
+
+    /** Whether the native engine's process (this app's ":unity" process) is running. */
+    private static boolean nativeGameRunning(android.content.Context app) {
+        android.app.ActivityManager am = (android.app.ActivityManager) app.getSystemService(android.content.Context.ACTIVITY_SERVICE);
+        java.util.List<android.app.ActivityManager.RunningAppProcessInfo> procs = am != null ? am.getRunningAppProcesses() : null;
+        if (procs == null) return false;
+        String name = app.getPackageName() + ":unity";
+        for (android.app.ActivityManager.RunningAppProcessInfo p : procs) if (name.equals(p.processName)) return true;
+        return false;
     }
 
     // Prepare the instance off the UI thread (first time builds the data archive, ~100 MB), then hand

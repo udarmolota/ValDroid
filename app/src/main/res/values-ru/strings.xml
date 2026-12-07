@@ -22,7 +22,7 @@
     <string name="reverse_landscape_label">Поворот экрана на 180°</string>
     <string name="nav_cloud_saves">Сейвы из Steam Cloud</string>
     <string name="cloud_saves_title">Сейвы из Steam Cloud</string>
-    <string name="cloud_saves_hint">Если ты играешь в Valheim ещё и на ПК через Steam, твои сейвы синхронизируются в Steam Cloud — здесь их можно забрать на телефон.\n\nВход подтверждается через приложение Steam Mobile: в него нужно хотя бы раз войти и включить в нём Steam Guard. После нажатия кнопки Steam пришлёт туда запрос на подтверждение. Пароль уходит напрямую в Steam и здесь нигде не сохраняется.</string>
+    <string name="cloud_saves_hint">Переносите сохранения Valheim между телефоном и Steam Cloud. Можно использовать тот же сохранённый вход в Steam, что и для загрузки игры. Для входа нужен Steam Guard в приложении Steam Mobile, код по почте не поддерживается.</string>
     <string name="cloud_saves_user">Логин Steam</string>
     <string name="cloud_saves_pass">Пароль Steam</string>
     <string name="cloud_saves_instance">Скопировать сейвы в</string>
@@ -75,13 +75,13 @@
     <string name="keep_running_notice">Valheim работает в фоне</string>
     <string name="nav_multiplayer">Онлайн и достижения</string>
     <string name="crossplay_label">Кроссплей (вход в Steam при запуске)</string>
-    <string name="crossplay_hint">Экспериментально. Перед каждым запуском ValDroid входит в Steam (подтвердите в Steam Mobile) и передаёт игре разовый пропуск для кроссплея Valheim. Пароль не сохраняется; соединение со Steam закрывается через несколько минут после запуска игры.</string>
+    <string name="crossplay_hint">При каждом запуске выполняется вход в Steam, и игра получает пропуск для кроссплея.</string>
     <string name="crossplay_native_only">Кроссплей работает только на нативном движке: включите его в настройках этого инстанса.</string>
     <string name="crossplay_servers_note">Подключиться можно только к серверам и мирам с включённым кроссплеем, по IP или коду приглашения. Сервер только для Steam (без кроссплея) с телефона недоступен.</string>
     <string name="crossplay_step_achievements">Отправляю достижения…</string>
     <string name="card_steam_achievements">Достижения Steam</string>
     <string name="steam_achievements_label">Отправлять достижения в Steam</string>
-    <string name="steam_achievements_hint">Игра сохраняет полученные достижения на телефоне. Если включено, перед каждым запуском ValDroid входит в Steam (подтвердите в Steam Mobile) и добавляет новые в ваш аккаунт. Достижения только добавляются, никогда не удаляются. Только для нативного движка.</string>
+    <string name="steam_achievements_hint">Синхронизация достижений со Steam.</string>
     <string name="steam_achievements_sent">Steam: отправлено новых достижений: %1$d</string>
     <string name="steam_achievements_failed">Не удалось отправить достижения: %1$s</string>
     <string name="steam_achievements_show">Мои достижения</string>
@@ -92,7 +92,7 @@
     <string name="steam_achievements_never">Список появится после первого входа в Steam при запуске.</string>
     <string name="steam_achievements_waiting">ждёт отправки</string>
     <string name="crossplay_signin_title">Вход в Steam</string>
-    <string name="crossplay_signin_note">Пароль нужен только для этого входа и не сохраняется.</string>
+    <string name="crossplay_signin_note">Нужен Steam Guard в приложении Steam Mobile — подтвердите вход там. Код по почте не поддерживается. Пароль нужен только для этого входа и никогда не сохраняется. «Запомнить» сохраняет лишь сессию Steam, в зашифрованном виде на этом телефоне.</string>
     <string name="crossplay_signin_go">Войти и играть</string>
     <string name="crossplay_play_offline">Играть без Steam</string>
     <string name="crossplay_step_connect">Подключение к Steam…</string>
@@ -100,6 +100,10 @@
     <string name="crossplay_step_ticket">Получаю пропуск для кроссплея…</string>
     <string name="crossplay_failed">Не удалось войти в Steam: %1$s</string>
     <string name="crossplay_keepalive">Сессия Steam для кроссплея</string>
+    <string name="card_steam_playtime">Время игры в Steam</string>
+    <string name="steam_playtime_label">Засчитывать время игры в Steam</string>
+    <string name="steam_playtime_hint">При запуске игры вы остаётесь подключены к Steam, время сессии синхронизируется со Steam.</string>
+    <string name="steam_playtime_keepalive">Сессия Steam для подсчёта времени</string>
     <string name="compat_mode_label">Режим совместимости</string>
     <string name="compat_mode_hint">Включи, если игра не запускается (чёрный экран / зависает на загрузке). Чуть медленнее, но помогает запуститься на некоторых устройствах.</string>
     <string name="native_engine_preparing">Подготовка нативного движка…</string>
@@ -225,7 +229,14 @@
     <string name="download_instance_hint">Имя инстанса (например, Valheim)</string>
     <string name="download_user_hint">Логин Steam</string>
     <string name="download_pass_hint">Пароль Steam</string>
-    <string name="download_login_note">Логин отправляется в Steam (так же, как это делает DepotDownloader) и НЕ сохраняется. Подтвердите вход в приложении Steam Mobile или введите код Steam Guard, когда попросят.</string>
+    <string name="download_login_note">Нужен Steam Guard в приложении Steam Mobile — первый вход подтвердите там. Код по почте не поддерживается. Если попросите запомнить вход, ValDroid сохранит зашифрованную сессию для загрузки игры и Steam Cloud. Пароль не сохраняется.</string>
+    <string name="steam_session_remember">Запомнить вход в Steam</string>
+    <string name="steam_session_account">Сохранённый аккаунт Steam: %1$s</string>
+    <string name="steam_session_forget">Забыть вход в Steam</string>
+    <string name="steam_session_saved">Вход в Steam сохранён на этом устройстве.</string>
+    <string name="steam_session_save_failed">Вход выполнен, но сохранить сессию не удалось.</string>
+    <string name="steam_session_forget_failed">Не удалось удалить сохранённый вход в Steam. Попробуйте ещё раз.</string>
+    <string name="steam_session_sign_in_again">Сохранённый вход в Steam больше недоступен. Войдите заново и подтвердите вход в Steam Guard.</string>
 
     <string name="new_instance_with_dlc">%1$s\n+ DLC: %2$d</string>
     <string name="download_manifest_hint">Дополнительно: ID манифеста (пусто = по галочке ниже)</string>
@@ -512,4 +523,23 @@
     <string name="download_known_good">Последняя версия, совместимая с ValDroid</string>
     <string name="download_known_good_note">Обновление Valheim может требовать более новый игровой движок, чем есть в ValDroid. С галочкой скачается последняя версия, которая точно работает; без неё — самая новая из Steam (она может запускаться только на движках с box64). ID манифеста выше важнее обоих вариантов.</string>
     <string name="instance_game_version">версия %1$s</string>
+    <string name="ts_saved_to">Файлы модов сохранены в %1$s: оттуда их можно поставить в другой инстанс.</string>
+    <string name="mods_update_check">Проверить обновление</string>
+    <string name="mods_update_check_all">Проверить обновления модов Thunderstore</string>
+    <string name="mods_update_none_checkable">Здесь нет модов с Thunderstore. Проверять можно моды, поставленные из каталога «Моды»; моды с Nexus и переименованные zip — нельзя.</string>
+    <string name="mods_update_checking">Проверяю по каталогу Thunderstore…</string>
+    <string name="mods_update_failed">Не удалось загрузить каталог Thunderstore. Проверьте подключение и попробуйте ещё раз.</string>
+    <string name="mods_update_all_current">Все моды обновлены.</string>
+    <string name="mods_update_available_one">Есть обновление: нажмите зелёную кнопку, чтобы его получить.</string>
+    <string name="mods_update_current_one">Этот мод обновлён.</string>
+    <string name="mods_update_not_in_catalog">Этого мода больше нет в каталоге Thunderstore.</string>
+    <string name="mods_update_found">Обновления для модов: %1$d</string>
+    <string name="mods_update_download">Обновить</string>
+    <string name="mods_update_use_saved">Взять сохранённый</string>
+    <string name="unity_mismatch_title">Эта версия Valheim здесь не поддерживается</string>
+    <string name="unity_mismatch_older">Разработчик обновил игру, и ваша версия устарела. Чтобы в неё играть, включите эмуляцию (движок box64 + native Mono) или установите ValDroid Legacy для старых версий игры с нашей страницы на GitHub.</string>
+    <string name="unity_mismatch_newer_legacy">Ваша версия Valheim новее, чем умеет ValDroid Legacy. Чтобы в неё играть, установите основной ValDroid с нашей страницы на GitHub или включите эмуляцию (движок box64 + native Mono).</string>
+    <string name="unity_mismatch_unsupported">Ваша версия Valheim новее, чем ValDroid пока умеет. Чтобы в неё играть, включите эмуляцию (движок box64 + native Mono) или скачайте игру заново с галочкой «Последняя версия, совместимая с ValDroid».</string>
+    <string name="unity_mismatch_use_box64">Включить эмуляцию</string>
+    <string name="unity_mismatch_github">Открыть GitHub</string>
 </resources>
