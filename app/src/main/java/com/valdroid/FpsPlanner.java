@@ -26,7 +26,13 @@ public final class FpsPlanner {
     }
 
     public static Plan plan(Display display, int mode) {
-        if (mode == OFF || display == null) return new Plan(0, maxHz(display), 0, false);
+        if (display == null) return new Plan(0, 0, 0, false);
+        // Off: no cap, and the panel asked for its fastest mode. Left alone, some phones hold a game
+        // at 60 Hz (OPPO Find X9 Ultra, 2026-12-11: a steady 59-62 FPS on a 144 Hz panel).
+        if (mode == OFF) {
+            Display.Mode fast = fastestMode(display);
+            return new Plan(0, maxHz(display), fast != null ? fast.getModeId() : 0, false);
+        }
         Plan p = pick(display, target(mode), lo(mode), hi(mode));
         if (p == null && mode == BALANCED) {
             Plan eco = pick(display, target(ECONOMY), lo(ECONOMY), hi(ECONOMY));
@@ -65,6 +71,17 @@ public final class FpsPlanner {
                     bestDist = dist;
                 }
             }
+        }
+        return best;
+    }
+
+    /** The highest refresh rate at the current resolution (never a resolution switch); null if none. */
+    private static Display.Mode fastestMode(Display d) {
+        Display.Mode cur = d.getMode(), best = null;
+        for (Display.Mode m : d.getSupportedModes()) {
+            if (m.getPhysicalWidth() != cur.getPhysicalWidth()
+                    || m.getPhysicalHeight() != cur.getPhysicalHeight()) continue;
+            if (best == null || m.getRefreshRate() > best.getRefreshRate()) best = m;
         }
         return best;
     }

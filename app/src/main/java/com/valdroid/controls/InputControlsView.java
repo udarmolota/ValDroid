@@ -58,6 +58,8 @@ public class InputControlsView extends View {
     private String instanceName = null;
     /** Light haptic tick on presses, per-instance setting (default off). */
     private boolean hapticEnabled = false;
+    /** The contour of a pressed control flashes, per-instance setting (default off). */
+    private boolean pressFlash = false;
     private InputMode currentInputMode = InputMode.ALL;
     private boolean overlayHidden = false;
     private boolean isKeyboardConnected = false;
@@ -377,6 +379,11 @@ public class InputControlsView extends View {
         if (!value) watchSwipeLook();
     }
 
+    /** Press flash on: switched on for the instance, and not while editing the layout. */
+    public boolean isPressFlash() {
+        return pressFlash && !isEditMode();
+    }
+
     public boolean isEditMode() {
         return isEditMode;
     }
@@ -660,7 +667,9 @@ public class InputControlsView extends View {
     public void setInstanceName(String instanceName) {
         this.instanceName = instanceName;
         if (instanceName != null) {
-            hapticEnabled = new InstanceSettings(instanceName).isHapticFeedback();
+            InstanceSettings is = new InstanceSettings(instanceName);
+            hapticEnabled = is.isHapticFeedback();
+            pressFlash = is.isPressFlash();
         } else {
             LauncherPreferences lp = LauncherPreferences.getSingleton();
             hapticEnabled = lp != null && lp.isHapticFeedback();

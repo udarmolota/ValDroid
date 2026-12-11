@@ -286,6 +286,35 @@ public abstract class AbstractControlElement {
         this.parentView.maybeHaptic();
     }
 
+    // Press flash (from Zomdroid, 2026-12-11): the contour of a pressed control is drawn once more
+    // in light green and fades out. Per instance, off by default, never in the layout editor.
+    protected static final int PRESS_FLASH_COLOR = 0xFF9CFF9C;
+    private static final long PRESS_FLASH_MS = 220L;
+    private long pressFlashAt;
+
+    /** A press: starts the flash, when the instance has it switched on. */
+    protected void startPressFlash() {
+        if (!this.parentView.isPressFlash()) return;
+        this.pressFlashAt = android.os.SystemClock.uptimeMillis();
+        this.parentView.invalidate();
+    }
+
+    /** What is left of the flash: 1 at the press, 0 once it is over. Asks for the next frame itself. */
+    protected float pressFlash() {
+        float left = flashLeft(this.pressFlashAt);
+        if (left <= 0f) this.pressFlashAt = 0;
+        return left;
+    }
+
+    /** The same for a flash that started at {@code at} (0 = none), for controls with several parts. */
+    protected float flashLeft(long at) {
+        if (at == 0) return 0f;
+        float left = 1f - (android.os.SystemClock.uptimeMillis() - at) / (float) PRESS_FLASH_MS;
+        if (left <= 0f) return 0f;
+        this.parentView.postInvalidateOnAnimation();
+        return left;
+    }
+
     void handleGamepadBinding(GLFWBinding binding, boolean isPressed) {
         if (isDpadBinding(binding)) {
             int bit = dpadBit(binding);

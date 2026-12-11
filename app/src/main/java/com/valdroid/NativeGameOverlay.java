@@ -36,6 +36,7 @@ public class NativeGameOverlay extends FrameLayout
     // (VirtualGamepad routes to InputSink's backend here). NativeUnityActivity offers us its events.
     private final com.valdroid.input.GamepadHandler gamepad;
     private final Handler ui = new Handler(Looper.getMainLooper());
+    private final FpsLog fpsLog = new FpsLog(NativeGameOverlay::frameCount);   // FPS lines in the log
     private java.io.File snapshotDir;   // the instance folder: native_engine.log and the snapshots
     private int snapshotCount;
 
@@ -519,6 +520,7 @@ public class NativeGameOverlay extends FrameLayout
     }
 
     private void startHud() {
+        fpsLog.start();
         ui.removeCallbacks(snapshotTick);
         // Snapshots only for diagnosis (VALDROID_DIAG=1 in the environment field): copying a frame back
         // from the GPU and compressing it can show as a hitch on a weak phone.
@@ -535,6 +537,7 @@ public class NativeGameOverlay extends FrameLayout
     }
 
     private void stopHud() {
+        fpsLog.stop();
         ui.removeCallbacks(snapshotTick);
         ui.removeCallbacks(fpsTextTick);
         if (perfHandler != null) perfHandler.removeCallbacks(perfTick);

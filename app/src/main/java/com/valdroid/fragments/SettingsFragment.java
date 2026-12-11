@@ -65,6 +65,7 @@ public class SettingsFragment extends Fragment {
         Switch swReverse      = view.findViewById(R.id.sw_reverse_landscape);
         Switch swCompat       = view.findViewById(R.id.sw_compat_mode);
         Switch swHaptic       = view.findViewById(R.id.sw_haptic);
+        Switch swPressFlash   = view.findViewById(R.id.sw_press_flash);
         final android.widget.Button btnSteamDl = view.findViewById(R.id.btn_steam_dl);
         final TextView tvSteamDlStatus = view.findViewById(R.id.tv_steam_dl_status);
 
@@ -160,6 +161,8 @@ public class SettingsFragment extends Fragment {
         });
         swHaptic.setChecked(inst.isHapticFeedback());
         swHaptic.setOnCheckedChangeListener((btn, checked) -> inst.setHapticFeedback(checked));
+        swPressFlash.setChecked(inst.isPressFlash());
+        swPressFlash.setOnCheckedChangeListener((btn, checked) -> inst.setPressFlash(checked));
         // In-game overlay — GLOBAL: off / classic FPS counter / full performance bar. Shows the true
         // presented frame rate; the bar adds what it is up against. Takes effect next game launch.
         android.widget.RadioGroup rgHud = view.findViewById(R.id.rg_hud);
@@ -188,6 +191,16 @@ public class SettingsFragment extends Fragment {
                 inst.setEnvVars(s.toString().replace('\n', ' '));   // newlines → spaces (KEY=VALUE list)
             }
         });
+        // The Video card is collapsed by default too; the same header toggle as Advanced below.
+        final TextView videoHeader = view.findViewById(R.id.tv_video_header);
+        final View videoContent = view.findViewById(R.id.ll_video_content);
+        videoHeader.setOnClickListener(v -> {
+            boolean show = videoContent.getVisibility() != View.VISIBLE;
+            videoContent.setVisibility(show ? View.VISIBLE : View.GONE);
+            videoHeader.setCompoundDrawablesWithIntrinsicBounds(0, 0,
+                    show ? android.R.drawable.arrow_up_float : android.R.drawable.arrow_down_float, 0);
+        });
+
         // The whole Advanced card is collapsed by default (power-user diagnostics — too many testers
         // wandered in). Tap the header to expand/collapse; the arrow flips to match.
         final TextView advHeader = view.findViewById(R.id.tv_advanced_header);

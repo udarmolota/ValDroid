@@ -126,6 +126,7 @@ En la nube: %2$s
     <string name="engine_native_renderer_note">El motor nativo siempre dibuja directamente con Vulkan.</string>
     <string name="engine_native_driver_note">El motor nativo usa el controlador Vulkan del propio teléfono.</string>
     <string name="haptic_label">Vibrar al pulsar un botón</string>
+    <string name="press_flash_label">Destello al pulsar un botón</string>
     <string name="audio_label">Sonido del juego</string>
     <string name="show_fps_label">Mostrar rendimiento: FPS, CPU, GPU, memoria, temperatura (arriba)</string>
     <string name="fps_cap_label">Límite de FPS</string>
@@ -451,7 +452,29 @@ En la nube: %2$s
     <string name="shader_cache_hint">Guarda los shaders compilados en el teléfono, así un enemigo o efecto nuevo solo da un tirón la primera vez que lo ves, no en cada sesión. Funciona con MobileGlues. Desactívalo si algo se ve mal. En GPU Mali viene desactivado: allí puede volver negra el agua.</string>
     <string name="news_title">Noticias de Valheim</string>
     <string name="release_notes_title" translatable="false">Novedades de la v%1$s</string>
-    <string name="release_notes_body" translatable="false"><b>– Última versión compatible con ValDroid</b>\nJuego → la nueva casilla (marcada) descarga el Valheim más nuevo que se sabe que funciona en el motor nativo. La última actualización de Valheim necesita un motor más nuevo del que ValDroid tiene todavía.\n\n<b>– Versión del juego en la tarjeta de la instancia</b>\n\n<b>– Tienda de mods en pantallas anchas</b>\nMás mods por fila en horizontal y en consolas portátiles.</string>
+    <string name="release_notes_body" translatable="false"><b>– Valheim 1.0.32 en el motor nativo</b>
+El APK principal ejecuta el Valheim más reciente. Para 1.0.21 está ValDroid Legacy; se pueden instalar los dos a la vez.
+
+<b>– Tiempo de juego en Steam</b>
+En línea → Tiempo de juego: mientras el juego está abierto sigues conectado a Steam y las horas cuentan.
+
+<b>– Inicio de sesión de Steam recordado</b>
+«Recordar» guarda en el teléfono una sesión de Steam cifrada, nunca la contraseña. Sirve para descargas, Steam Cloud, crossplay y tiempo de juego.
+
+<b>– Actualizaciones de mods</b>
+La pantalla Mods muestra qué mods instalados tienen una versión más nueva. Los mods grandes se instalan sin quedarse sin memoria.
+
+<b>– Mirar deslizando</b>
+En el diseño de mando predeterminado, el stick derecho es un deslizamiento: mueve el dedo por la mitad derecha de la pantalla para girar la cámara. Es una opción del stick en el editor de controles.
+
+<b>– Estilo Console para los controles en pantalla</b>
+Botones redondos y colores de mando por defecto. Nuevo en los ajustes de la instancia: destello al pulsar un botón.
+
+<b>– Una descarga detenida continúa</b>
+La tarjeta de la instancia muestra un botón de descarga y la descarga sigue donde se detuvo.
+
+<b>– Pantallas rápidas</b>
+Sin límite de FPS, las pantallas de 120 y 144 Hz ya no se quedan en 60 FPS.</string>
     <!-- Thunderstore screen (ThunderstoreFragment) -->
     <string name="ts_menu">Mods de Thunderstore</string>
     <string name="ts_open_a_mod">Toca ↓ en un mod para ponerlo en la cola, o el mod para ver su página.</string>

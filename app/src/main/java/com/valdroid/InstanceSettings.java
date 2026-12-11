@@ -298,6 +298,15 @@ public class InstanceSettings {
         p.edit().putBoolean(pfx + "haptic", v).apply();
     }
 
+    // --- Press flash: the contour of a pressed on-screen control flashes light green. Default OFF. ---
+    public boolean isPressFlash() {
+        return p.getBoolean(pfx + "press_flash", false);
+    }
+
+    public void setPressFlash(boolean v) {
+        p.edit().putBoolean(pfx + "press_flash", v).apply();
+    }
+
     // --- Compatibility mode: box64 dynarec tuning that dodges the deep "won't launch past the loading
     // dots / black screen" bug on affected devices (Adreno 610/725, weak-Vulkan Mali). Discovered via a
     // tester: sets BOX64_DYNAREC_WEAKBARRIER=2 + BOX64_DYNAREC_X87DOUBLE=1 in GameLauncher (reshapes the

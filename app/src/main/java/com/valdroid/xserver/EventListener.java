@@ -35,7 +35,13 @@ public class EventListener {
         if (out == null) return;
         try (com.valdroid.xconnector.XStreamLock lock = out.lock()) {
             event.send(client.getSequenceNumber(), out);
-            android.util.Log.i("ValDroid/XServer", "event -> " + event.getClass().getSimpleName());
+            // Mouse buttons with their number (1 left, 2 middle, 3 right), so a report shows which
+            // button was pressed and released: a lost release reads as two presses of one button.
+            String name = event.getClass().getSimpleName();
+            if (event instanceof com.valdroid.xserver.events.ButtonPress
+                    || event instanceof com.valdroid.xserver.events.ButtonRelease)
+                name += " button " + ((com.valdroid.xserver.events.InputDeviceEvent) event).getDetail();
+            android.util.Log.i("ValDroid/XServer", "event -> " + name);
         }
         catch (IOException e) {
             e.printStackTrace();

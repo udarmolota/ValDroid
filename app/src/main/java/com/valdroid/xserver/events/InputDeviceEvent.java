@@ -19,6 +19,11 @@ public class InputDeviceEvent extends Event {
     private final short rootY;
     private final Bitmask state;
 
+    /** The button (1 left, 2 middle, 3 right, 4/5 wheel) or key code: for the log. */
+    public int getDetail() {
+        return detail & 0xFF;
+    }
+
     public InputDeviceEvent(int code, byte detail, Window root, Window event, Window child, short rootX, short rootY, short eventX, short eventY, Bitmask state) {
         super(code);
         this.detail = detail;

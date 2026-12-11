@@ -547,7 +547,7 @@ public class StickControlElement extends AbstractControlElement {
 
         /**
          * CONSOLE style: the base is a disc of the stick colour with a light rim, the knob a solid
-         * disc with a white rim and the stick's letter (L / R for gamepad sticks) on it.
+         * disc with a white rim. No letter on the knob (as Zomdroid's Console).
          */
         private void drawConsole(@NonNull Canvas canvas) {
             boolean pressed = pointerId != -1 && !parentView.isEditMode();
@@ -555,17 +555,6 @@ public class StickControlElement extends AbstractControlElement {
             console.drawStickBase(canvas, color, alpha, pressed, consoleRingWidth);
             console.circle(innerCenterX, innerCenterY, innerRadius);
             console.drawStickKnob(canvas, color, alpha, consoleRingWidth);
-            console.drawLabel(canvas, consoleLabel(), innerCenterX, innerCenterY,
-                    ConsolePainter.labelColorOn(color),
-                    ConsolePainter.scaleAlpha(alpha, ConsolePainter.LABEL_K));
-        }
-
-        private String consoleLabel() {
-            if (inputType != InputType.GAMEPAD || bindings.isEmpty()) return null;
-            GLFWBinding b = bindings.get(0);
-            if (b == GLFWBinding.LEFT_JOYSTICK) return "L";
-            if (b == GLFWBinding.RIGHT_JOYSTICK) return "R";
-            return null;
         }
 
         public void setColor(int color) {
@@ -613,7 +602,6 @@ public class StickControlElement extends AbstractControlElement {
             this.outerRadius = OUTER_CIRCLE_RADIUS * parentView.pixelScale * this.scale;
             this.innerRadius = INNER_CIRCLE_RADIUS * parentView.pixelScale * this.scale;
             this.consoleRingWidth = ConsolePainter.ringWidth(parentView.pixelScale, this.scale);
-            this.console.setLabelSize(this.innerRadius * 0.8f);
             updateBounds();
         }
 

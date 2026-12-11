@@ -221,7 +221,7 @@
     "style": "CONSOLE",
     "tapDisabled": false,
     "type": "BUTTON_CIRCLE",
-    "text": "L3"
+    "text": "L"
   },
   {
     "alpha": 128,
@@ -240,7 +240,7 @@
     "style": "CONSOLE",
     "tapDisabled": false,
     "type": "BUTTON_CIRCLE",
-    "text": "R3"
+    "text": "R"
   },
   {
     "alpha": 128,

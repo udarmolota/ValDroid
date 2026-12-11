@@ -25,6 +25,8 @@ public class DpadControlElement extends AbstractControlElement {
     private int lastState = 0;   // this element's bits in the shared d-pad hat
     // Directions held right now, in either input mode: the CONSOLE style lights those arms.
     private int pressedMask = 0;
+    /** Press flash, per arm: start time of arm i (bit i of pressedMask: up, right, down, left). */
+    private final long[] armFlashAt = new long[4];
     // OUTLINE (the original look) or CONSOLE; see ControlElementDescription.STICK_STYLES.
     private ControlElementDescription.Style style;
     private static final float DPAD_DEAD_ZONE = 0.3f;
@@ -82,6 +84,12 @@ public class DpadControlElement extends AbstractControlElement {
             if (nx < -DPAD_DEAD_ZONE) state |= 0x8;
         }
         if (state != pressedMask) {
+            int fresh = state & ~pressedMask;   // arms just pressed, also when the finger slides over
+            if (fresh != 0 && this.parentView.isPressFlash()) {
+                long now = android.os.SystemClock.uptimeMillis();
+                for (int i = 0; i < 4; i++) if ((fresh & (1 << i)) != 0) armFlashAt[i] = now;
+                this.parentView.invalidate();
+            }
             pressedMask = state;
             // Only the CONSOLE style shows the held arms; the others need no redraw here.
             if (style == ControlElementDescription.Style.CONSOLE) this.parentView.invalidate();
@@ -488,6 +496,14 @@ public class DpadControlElement extends AbstractControlElement {
             }
             this.console.fillPath(canvas, this.consoleArrows, android.graphics.Color.WHITE,
                     ConsolePainter.scaleAlpha(this.alpha, ConsolePainter.LABEL_K));
+            // Press flash: the contour of the pressed key, fading out.
+            for (int i = 0; i < 4; i++) {
+                float flash = flashLeft(armFlashAt[i]);
+                if (flash <= 0f) { armFlashAt[i] = 0; continue; }
+                this.console.circle(this.centerX + KEY_DIR_X[i] * reach, this.centerY + KEY_DIR_Y[i] * reach, key);
+                this.console.drawFlash(canvas, PRESS_FLASH_COLOR, Math.round(255 * flash),
+                        this.consoleRingWidth * 1.6f);
+            }
         }
 
         public void draw(@NonNull Canvas canvas) {
@@ -518,6 +534,23 @@ public class DpadControlElement extends AbstractControlElement {
             this.paint.setAlpha(oldAlpha);
             this.paint.setStrokeWidth(oldStroke);
             canvas.drawPath(this.path, this.paint);
+
+            // Press flash: the contour of the pressed arm once more in the flash colour, fading out.
+            boolean flashed = false;
+            for (int i = 0; i < 4; i++) {
+                float flash = flashLeft(armFlashAt[i]);
+                if (flash <= 0f) { armFlashAt[i] = 0; continue; }
+                this.paint.setColor(PRESS_FLASH_COLOR);
+                this.paint.setAlpha(Math.round(255 * flash));
+                this.paint.setStrokeWidth(oldStroke * 1.6f);
+                canvas.drawPath(this.consoleArms[i], this.paint);
+                flashed = true;
+            }
+            if (flashed) {
+                this.paint.setColor(oldColor);
+                this.paint.setAlpha(oldAlpha);
+                this.paint.setStrokeWidth(oldStroke);
+            }
         }
 
         public void setColor(int color) {

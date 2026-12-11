@@ -131,12 +131,25 @@
           android:orientation="vertical"
           android:padding="16dp">
 
+        <!-- The Video card is collapsible like Advanced: the header toggles ll_video_content
+             (collapsed by default). Toggle + arrow flip wired in SettingsFragment. -->
         <TextView
+            android:id="@+id/tv_video_header"
             style="@style/AppTheme.CardHeader"
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@string/card_video"
-            android:layout_marginBottom="6dp" />
+            android:drawableEnd="@android:drawable/arrow_down_float"
+            android:clickable="true"
+            android:focusable="true" />
+
+        <LinearLayout
+            android:id="@+id/ll_video_content"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:orientation="vertical"
+            android:visibility="gone">
 
         <!-- Renderer chooser: Zink ZFA (GL on Vulkan) or MobileGlues (GL on the phone's GLES).
              GL4ES stays hidden. -->
@@ -224,6 +237,7 @@
             android:textAppearance="?attr/textAppearanceBodySmall"
             android:clickable="true"
             android:focusable="true" />
+        </LinearLayout>
       </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 
@@ -641,6 +655,14 @@
             android:layout_marginTop="4dp"
             android:textSize="14sp"
             android:text="@string/haptic_label" />
+
+        <Switch
+            android:id="@+id/sw_press_flash"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:textSize="14sp"
+            android:text="@string/press_flash_label" />
 
         <Switch
             android:id="@+id/sw_reverse_landscape"

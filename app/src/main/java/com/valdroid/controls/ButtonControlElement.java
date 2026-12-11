@@ -9,7 +9,6 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
-import android.graphics.Typeface;
 import android.graphics.drawable.BitmapDrawable;
 import java.io.File;
 import android.graphics.Rect;
@@ -278,6 +277,7 @@ public class ButtonControlElement extends AbstractControlElement {
                 this.pointerId = pointerId;
                 startLook(x, y);
                 maybeHaptic();
+                startPressFlash();
 
                 if (getToggle()) {
                     if (isToggledOn) {
@@ -661,6 +661,16 @@ public class ButtonControlElement extends AbstractControlElement {
             p.setStrokeWidth(toggledOn ? oldStroke * 1.7f : oldStroke);
             p.setColorFilter(toggledOn ? null : oldFilter);
             this.shapeDrawable.draw(canvas);
+            // Press flash: the contour once more in the flash colour, fading out (contour only, the
+            // fill, icon and label stay as they are).
+            float flash = pressFlash();
+            if (flash > 0f) {
+                p.setColor(PRESS_FLASH_COLOR);
+                p.setAlpha(Math.round(255 * flash));
+                p.setStrokeWidth(oldStroke * 1.6f);
+                p.setColorFilter(null);
+                this.shapeDrawable.draw(canvas);
+            }
             // Restore the paint to the base state so nothing leaks into the next frame.
             p.setStrokeWidth(oldStroke);
             p.setColor(oldColor);
@@ -724,6 +734,11 @@ public class ButtonControlElement extends AbstractControlElement {
             }
             this.console.drawBody(canvas, ringColor, this.alpha, pressed);
             this.console.drawRing(canvas, ringColor, this.alpha, pressed, this.consoleRingWidth);
+            float flash = pressFlash();
+            if (flash > 0f) {
+                this.console.drawFlash(canvas, PRESS_FLASH_COLOR, Math.round(255 * flash),
+                        this.consoleRingWidth * 1.6f);
+            }
 
             int labelAlpha = ConsolePainter.scaleAlpha(this.alpha, ConsolePainter.LABEL_K);
             if (this.iconDrawable != null) {
@@ -742,7 +757,7 @@ public class ButtonControlElement extends AbstractControlElement {
                         toggledOn ? TOGGLE_ON_COLOR : android.graphics.Color.WHITE, labelAlpha);
             } else if (this.text != null) {
                 this.textPaint.setColor(toggledOn ? TOGGLE_ON_COLOR : android.graphics.Color.WHITE);
-                this.textPaint.setAlpha(labelAlpha);
+                this.textPaint.setAlpha(ConsolePainter.scaleAlpha(this.alpha, ConsolePainter.TEXT_K));
                 this.textPaint.setColorFilter(toggledOn ? null : this.colorFilter);
                 canvas.drawText(this.text, this.centerX, this.textY, this.textPaint);
                 this.textPaint.setColor(this.color);
@@ -772,10 +787,9 @@ public class ButtonControlElement extends AbstractControlElement {
                     this.width * 0.28f, this.width * 0.32f);
         }
 
-        /** Bold label in CONSOLE (as on a console pad), the regular one otherwise. */
+        /** Regular weight in every style; CONSOLE used bold before, Zomdroid's lighter letters read better. */
         private void applyStyleToText() {
-            this.textPaint.setTypeface(this.style == ControlElementDescription.Style.CONSOLE
-                    ? Typeface.DEFAULT_BOLD : null);
+            this.textPaint.setTypeface(null);
         }
 
         /** CONSOLE labels are white, so built-in icons are too; other styles tint by the colour. */

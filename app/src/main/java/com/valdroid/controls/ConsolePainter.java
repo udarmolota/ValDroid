@@ -7,7 +7,6 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PathEffect;
 import android.graphics.RectF;
-import android.graphics.Typeface;
 
 import androidx.annotation.Nullable;
 
@@ -39,6 +38,9 @@ final class ConsolePainter {
     // Labels and arrows: white, a little see-through (as Zomdroid's 0.66 of the element alpha,
     // brightened so the default 50% opacity still reads).
     static final float LABEL_K = 1.3f;
+    // Text labels on buttons: regular weight and 0.66 of the element alpha, exactly as Zomdroid's
+    // Console, so the letters stay light. Icons and arrows keep LABEL_K.
+    static final float TEXT_K = 0.66f;
     // Contour width at pixelScale 1 and element scale 1 (the view is laid out for 2560 px wide).
     private static final float RING_WIDTH = 3f;
 
@@ -48,8 +50,6 @@ final class ConsolePainter {
 
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint label = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private float labelCenterOffset;   // baseline shift that centres the label vertically
     private PathEffect pathEffect;
 
     private int shape = SHAPE_CIRCLE;
@@ -61,9 +61,6 @@ final class ConsolePainter {
     ConsolePainter() {
         fill.setStyle(Paint.Style.FILL);
         stroke.setStyle(Paint.Style.STROKE);
-        label.setStyle(Paint.Style.FILL);
-        label.setTextAlign(Paint.Align.CENTER);
-        label.setTypeface(Typeface.DEFAULT_BOLD);
     }
 
     /** Element alpha times a factor, kept in 0..255. */
@@ -77,17 +74,10 @@ final class ConsolePainter {
         return Math.max(1f, RING_WIDTH * pixelScale * (float) Math.sqrt(scale));
     }
 
-    /** Dark text on a light fill, white otherwise, so a white stick knob keeps a readable label. */
-    static int labelColorOn(int color) {
-        float lum = 0.299f * Color.red(color) + 0.587f * Color.green(color) + 0.114f * Color.blue(color);
-        return lum > 160f ? Color.rgb(30, 30, 30) : Color.WHITE;
-    }
-
     /** The editor's selection highlight: tints everything this painter draws. */
     void setColorFilter(@Nullable ColorFilter cf) {
         fill.setColorFilter(cf);
         stroke.setColorFilter(cf);
-        label.setColorFilter(cf);
     }
 
     /** Rounded corners for path shapes (the composite d-pad), to match its stroked look. */
@@ -95,12 +85,6 @@ final class ConsolePainter {
         pathEffect = effect;
         fill.setPathEffect(effect);
         stroke.setPathEffect(effect);
-    }
-
-    void setLabelSize(float px) {
-        label.setTextSize(px);
-        // ascent is negative: half of (ascent + descent) above the centre puts the glyphs in the middle.
-        labelCenterOffset = -(label.ascent() + label.descent()) / 2f;
     }
 
     // ---- Shape of the next draw call ----
@@ -158,6 +142,11 @@ final class ConsolePainter {
         strokeShape(c, color, scaleAlpha(alpha, pressed ? RING_PRESSED_K : RING_K), ringWidth);
     }
 
+    /** The press flash: the shape's contour once more, in the given colour and width. */
+    void drawFlash(Canvas c, int color, int alpha, float width) {
+        strokeShape(c, color, alpha, width);
+    }
+
     /** Stick base: the pale fill and the contour, as a large round button. */
     void drawStickBase(Canvas c, int color, int alpha, boolean pressed, float ringWidth) {
         drawBody(c, color, alpha, pressed);
@@ -181,14 +170,6 @@ final class ConsolePainter {
         fill.setPathEffect(null);
         c.drawPath(p, fill);
         fill.setPathEffect(pathEffect);
-    }
-
-    /** Label centred on (x, y), in the size given to {@link #setLabelSize}. */
-    void drawLabel(Canvas c, String text, float x, float y, int color, int alpha) {
-        if (text == null || alpha <= 0) return;
-        label.setColor(color);
-        label.setAlpha(alpha);
-        c.drawText(text, x, y + labelCenterOffset, label);
     }
 
     /**

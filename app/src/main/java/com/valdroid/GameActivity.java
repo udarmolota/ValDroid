@@ -701,6 +701,9 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
         }
     };
 
+    // FPS lines in the log every 30 s, whether the performance bar is on or not (FpsLog).
+    private final FpsLog fpsLog = new FpsLog(GameActivity::nativeGetFrameCount);
+
     private final Runnable fpsTick = new Runnable() {
         @Override public void run() {
             if (fpsView == null || perfSampler == null || perfHandler == null) return;
@@ -717,6 +720,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
     protected void onResume() {
         super.onResume();
         if (surfaceView != null) surfaceView.requestFocus();   // re-grab focus so sticks keep working
+        fpsLog.start();
         if (fpsText != null) {                         // (re)start the classic 1 Hz counter
             fpsLastTimeMs = 0;                          // reset so the first interval isn't skewed
             ui.removeCallbacks(fpsTextTick);
@@ -804,6 +808,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
     @Override
     protected void onPause() {
         super.onPause();
+        fpsLog.stop();
         ui.removeCallbacks(fpsTextTick);               // no counting in background
         ui.removeCallbacks(mouseLockTick);
         if (surfaceView != null && surfaceView.hasPointerCapture()) surfaceView.releasePointerCapture();

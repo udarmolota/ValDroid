@@ -238,7 +238,7 @@ public final class LogExporter {
             for (android.app.ApplicationExitInfo e : exits) {
                 sb.append(fmt.format(new java.util.Date(e.getTimestamp())))
                   .append("  proc=").append(e.getProcessName())
-                  .append("  reason=").append(exitReasonName(e.getReason()))
+                  .append("  reason=").append(exitReason(e))
                   .append("  status=").append(e.getStatus()).append(signalName(e))
                   .append("  pss=").append(e.getPss()).append("kB rss=").append(e.getRss())
                   .append("kB\n");
@@ -280,6 +280,20 @@ public final class LogExporter {
         }
         r.bytes += written;
         r.items.add(name);
+    }
+
+    /**
+     * The reason as a reader should take it. Some phones (Infinix, Android 17, 2026-12-09) record a
+     * swipe from the recent apps as LOW_MEMORY with the description "[REMOVE TASK]", and Android also
+     * reports LOW_MEMORY for a game process closed in the background after the player quit it, so a
+     * bare LOW_MEMORY says to check the game log before blaming memory.
+     */
+    private static String exitReason(android.app.ApplicationExitInfo e) {
+        String d = e.getDescription();
+        if (d != null && d.contains("REMOVE TASK")) return "closed from recent apps (" + exitReasonName(e.getReason()) + ")";
+        if (e.getReason() == android.app.ApplicationExitInfo.REASON_LOW_MEMORY)
+            return "LOW_MEMORY (LMK; also after the player quit: check the game log for OnApplicationQuit)";
+        return exitReasonName(e.getReason());
     }
 
     private static String exitReasonName(int reason) {
