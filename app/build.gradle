@@ -64,7 +64,9 @@ android {
     // (the :unity module has the same flavors): Valheim's November 2026 update moved the game from
     // Unity 6000.0.75f1 to 6000.0.85f, and a player opens only its own Unity's data. "current" runs
     // today's Valheim; "legacy" keeps the older versions some players stay on (mods, offline copies).
-    // Legacy is a separate app next to the main one: own package, own instances.
+    // Both release APKs are the same app (com.valdroid): either one installs over the other or over an
+    // older ValDroid and keeps the instances, so a player on an old game just takes Legacy as an update.
+    // Only the debug builds differ (below), so both can sit on a test phone.
     flavorDimensions = ["player"]
     productFlavors {
         current {
@@ -74,7 +76,6 @@ android {
         }
         legacy {
             dimension "player"
-            applicationIdSuffix ".legacy"
             versionNameSuffix "-legacy"
             buildConfigField "String", "UNITY_PLAYER", "\"6000.0.75f1\""
             buildConfigField "boolean", "LEGACY_PLAYER", "true"
@@ -115,6 +116,17 @@ android {
         variant.outputs.all {
             // versionName above is the single source of truth for local and CI filenames.
             outputFileName = "valdroid-${variant.buildType.name}-${variant.versionName}.apk"
+        }
+    }
+}
+
+// Debug only: Legacy keeps its own package next to the current debug build on a test phone (the
+// release APKs share com.valdroid, see the flavors).
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        if (variant.flavorName == "legacy" && variant.buildType == "debug") {
+            variant.applicationId.set("com.valdroid.legacy"
+                    + (rootProject.findProject(':unity') != null ? ".nativeunity" : ""))
         }
     }
 }
