@@ -349,29 +349,7 @@ In the cloud: %2$s
     <string name="hud_scale_label">In-game interface size</string>
     <string name="hud_scale_default">As in the game</string>
     <string name="hud_scale_hint">Makes the bars, hotbar, minimap, messages, chat and texts bigger than the game\u2019s own interface scale allows (Settings \u2192 Accessibility, up to 115%). Menus and inventory keep the game\u2019s size. Takes effect at the next launch.</string>
-    <string name="release_notes_body" translatable="false"><b>– Valheim 1.0.32 on the native engine</b>
-The main APK runs the latest Valheim. For 1.0.21 there is ValDroid Legacy; both can be installed side by side.
-
-<b>– Steam playtime</b>
-Online → Steam playtime: while the game runs you stay signed in to Steam, and the hours are counted.
-
-<b>– Remembered Steam sign-in</b>
-\"Remember\" keeps an encrypted Steam session on the phone, never the password. Used by downloads, Steam Cloud, crossplay and playtime.
-
-<b>– Mod updates</b>
-The Mods screen shows which installed mods have a newer version. Big mods install without running out of memory.
-
-<b>– Swipe to look</b>
-In the default gamepad layout the right stick is a swipe: move your finger on the right half of the screen to turn the camera. A stick option in the controls editor.
-
-<b>– Console style for on-screen controls</b>
-Round keys and gamepad colours by default. New in the instance settings: the pressed button can flash.
-
-<b>– A stopped download continues</b>
-The instance card shows a download button, and the download goes on where it stopped.
-
-<b>– Faster screens</b>
-With the frame-rate limit off, 120 and 144 Hz screens are no longer held at 60 FPS.</string>
+    <string name="release_notes_body" translatable="false"><b>– Two APKs: ValDroid and ValDroid Legacy</b>\nThe latest Valheim (1.0.32) needs a newer Unity engine. The main APK runs it, ValDroid Legacy runs 1.0.21 and older. Both can be installed side by side, and ValDroid tells you before launch if a game needs the other one.\n\n<b>– Steam playtime</b>\nOnline → Steam playtime: while the game runs you stay signed in to Steam, and the hours are counted.\n\n<b>– Remembered Steam sign-in</b>\n\"Remember\" keeps an encrypted Steam session on the phone, never the password. Used by downloads, Steam Cloud, crossplay and playtime.\n\n<b>– Mod updates</b>\nThe Mods screen shows which installed mods have a newer version. Big mods install without running out of memory.\n\n<b>– Swipe to look</b>\nIn the default gamepad layout the right stick is a swipe: move your finger on the right half of the screen to turn the camera. A stick option in the controls editor.\n\n<b>– Console style for on-screen controls</b>\nRound keys and gamepad colours by default. New in the instance settings: the pressed button can flash.\n\n<b>– A stopped download continues</b>\nThe instance card shows a download button, and the download goes on where it stopped.</string>
     <string name="instance_downloading">downloading, wait until it finishes</string>
     <string name="instance_incomplete">not finished</string>
     <string name="instance_incomplete_hint">The download stopped before it finished. Tap the download button on the right: it continues where it stopped.</string>

@@ -454,29 +454,7 @@ Na nuvem: %2$s
     <string name="shader_cache_hint">Guarda os shaders compilados no telefone, então um inimigo ou efeito novo só engasga na primeira vez que você o vê, não em toda sessão. Funciona com o MobileGlues. Desative se algo aparecer errado. Em GPUs Mali vem desligado: lá ele pode deixar a água preta.</string>
     <string name="news_title">Notícias do Valheim</string>
     <string name="release_notes_title" translatable="false">Novidades da v%1$s</string>
-    <string name="release_notes_body" translatable="false"><b>– Valheim 1.0.32 no motor nativo</b>
-O APK principal roda o Valheim mais recente. Para 1.0.21 existe o ValDroid Legacy; os dois podem ser instalados ao mesmo tempo.
-
-<b>– Tempo de jogo na Steam</b>
-Online → Tempo de jogo: enquanto o jogo está aberto você continua conectado à Steam e as horas contam.
-
-<b>– Login da Steam lembrado</b>
-\"Lembrar\" guarda no telefone uma sessão da Steam criptografada, nunca a senha. Serve para downloads, Steam Cloud, crossplay e tempo de jogo.
-
-<b>– Atualizações de mods</b>
-A tela Mods mostra quais mods instalados têm uma versão mais nova. Mods grandes instalam sem ficar sem memória.
-
-<b>– Olhar deslizando</b>
-No layout de controle padrão, o analógico direito é um deslize: mova o dedo na metade direita da tela para girar a câmera. É uma opção do analógico no editor de controles.
-
-<b>– Estilo Console para os controles na tela</b>
-Botões redondos e cores de controle por padrão. Novo nas configurações da instância: brilho ao tocar um botão.
-
-<b>– Um download parado continua</b>
-O cartão da instância mostra um botão de download, e o download continua de onde parou.
-
-<b>– Telas rápidas</b>
-Sem limite de FPS, telas de 120 e 144 Hz não ficam mais presas em 60 FPS.</string>
+    <string name="release_notes_body" translatable="false"><b>– Dois APKs: ValDroid e ValDroid Legacy</b>\nO Valheim mais recente (1.0.32) precisa de um motor Unity mais novo. O APK principal roda ele; o ValDroid Legacy roda 1.0.21 e anteriores. Os dois podem ser instalados ao mesmo tempo, e antes de iniciar o ValDroid avisa se um jogo precisa do outro APK.\n\n<b>– Tempo de jogo na Steam</b>\nOnline → Tempo de jogo: enquanto o jogo está aberto você continua conectado à Steam e as horas contam.\n\n<b>– Login da Steam lembrado</b>\n\"Lembrar\" guarda no telefone uma sessão da Steam criptografada, nunca a senha. Serve para downloads, Steam Cloud, crossplay e tempo de jogo.\n\n<b>– Atualizações de mods</b>\nA tela Mods mostra quais mods instalados têm uma versão mais nova. Mods grandes instalam sem ficar sem memória.\n\n<b>– Olhar deslizando</b>\nNo layout de controle padrão, o analógico direito é um deslize: mova o dedo na metade direita da tela para girar a câmera. É uma opção do analógico no editor de controles.\n\n<b>– Estilo Console para os controles na tela</b>\nBotões redondos e cores de controle por padrão. Novo nas configurações da instância: brilho ao tocar um botão.\n\n<b>– Um download parado continua</b>\nO cartão da instância mostra um botão de download, e o download continua de onde parou.</string>
     <!-- Thunderstore screen (ThunderstoreFragment) -->
     <string name="ts_menu">Mods do Thunderstore</string>
     <string name="ts_open_a_mod">Toque em ↓ num mod para colocá-lo na fila, ou no mod para ver a página dele.</string>
