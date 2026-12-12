@@ -122,10 +122,17 @@ again.
 
 ## System requirements
 
-- **Minimum:** Android 11+, ARM64, 8 GB RAM, about 6 GB of free storage (the game is ~4 GB, plus
-  space to unpack it), and a copy of Valheim you own.
-- **Recommended:** a recent flagship-class chip and 12 GB+ RAM. The closer to a current flagship,
-  the better the experience.
+| | Minimum | Recommended |
+|---|---|---|
+| **Android** | 11 or newer, ARM64 | — |
+| **GPU** | Adreno 650 or newer (Snapdragon 865 and later), or Mali-G57 or newer | A recent flagship GPU (Adreno 8xx, Mali-G720 / Immortalis and newer) |
+| **RAM** | 8 GB | 12 GB or more |
+| **Storage** | About 6 GB free (the game is ~4 GB, plus space to unpack it) | More if you use mods or keep game backups |
+| **Game** | A copy of Valheim you own | — |
+
+Older and mid-range Adreno 6xx chips (for example the Adreno 618 in the Snapdragon 720G/730G/732G)
+are too slow for Valheim: about 1–2 FPS even in the main menu, with every setting at its lowest.
+The closer to a current flagship, the better the experience.
 
 ## Getting the best performance
 
