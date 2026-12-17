@@ -118,6 +118,9 @@ again.
   Mali-G615 (Dimensity 8300) needs a workaround that the launcher applies by itself; if on another
   phone the picture freezes on the logo or in the menu while the game goes on, set
   **Vulkan compatibility** (card Engine) to **On**. Weaker Mali GPUs start on the Minimal preset.
+- **PowerVR (Google Tensor G5 and later):** problems with the latest Valheim (1.0.32). Its newer Unity
+  engine crashes while loading, and on emulation with MobileGlues the game can freeze after a few
+  minutes. On a PowerVR phone, stay on **ValDroid Legacy** with Valheim 1.0.21, which runs well there.
 - **Other GPUs** (for example Xclipse in recent Exynos chips) are untested.
 
 ## System requirements
