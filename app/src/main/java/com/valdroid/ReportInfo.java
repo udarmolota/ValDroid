@@ -140,6 +140,7 @@ public final class ReportInfo {
         // Pads disagree on which axes are the right stick and the triggers; the full ranges are
         // logged by GamepadHandler when the game starts or a pad connects.
         line(sb, "gamepad", com.valdroid.input.GamepadHandler.describeConnected(ctx));
+        appendNetwork(sb, ctx);
 
         // --- Build ---
         line(sb, "valdroid", buildId());
@@ -280,6 +281,115 @@ public final class ReportInfo {
              .append(" (threshold ").append(gb(mi.threshold)).append(')');
         } catch (Throwable ignored) {}
         return s.toString();
+    }
+
+    /**
+     * The phone's network as Android knows it: Wi-Fi or mobile data, VPN, whether Android found the
+     * internet working, Private DNS, IPv4/IPv6 and carrier NAT. Motivating case (Pixel 11 Pro XL,
+     * 2026-12-18): crossplay signed in, but PlayFab Party never joined its network, and the report
+     * said nothing about the connection. Nothing is sent anywhere. The player's public addresses are
+     * shortened: the kind of address is what matters, the address itself identifies their connection.
+     */
+    static void appendNetwork(StringBuilder sb, Context ctx) {
+        try {
+            android.net.ConnectivityManager cm = ctx.getSystemService(android.net.ConnectivityManager.class);
+            android.net.Network active = cm.getActiveNetwork();
+            line(sb, "network", active == null ? "none (offline)" : describeNetwork(cm, active));
+            // A VPN's underlying network, or mobile data kept up next to Wi-Fi.
+            for (android.net.Network n : cm.getAllNetworks())
+                if (!n.equals(active)) line(sb, "network also", describeNetwork(cm, n));
+        } catch (Throwable t) {
+            line(sb, "network", "unavailable: " + t);
+        }
+        line(sb, "interfaces", interfaces());
+    }
+
+    private static String describeNetwork(android.net.ConnectivityManager cm, android.net.Network n) {
+        android.net.NetworkCapabilities caps = cm.getNetworkCapabilities(n);
+        android.net.LinkProperties lp = cm.getLinkProperties(n);
+        StringBuilder s = new StringBuilder();
+        if (caps == null) s.append("unknown transport");
+        else {
+            // NetworkCapabilities.TRANSPORT_* values (7 is the hidden TEST transport).
+            int[] ids = { 0, 1, 2, 3, 4, 5, 6, 8, 9, 10 };
+            String[] names = { "cellular", "Wi-Fi", "Bluetooth", "Ethernet", "VPN", "Wi-Fi Aware", "LoWPAN", "USB", "Thread", "satellite" };
+            int found = 0;
+            for (int i = 0; i < ids.length; i++) {
+                if (!caps.hasTransport(ids[i])) continue;
+                s.append(found++ == 0 ? "" : "+").append(names[i]);
+            }
+            if (found == 0) s.append("unknown transport");
+            s.append(caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                    ? ", internet checked by Android" : ", internet NOT validated by Android");
+            if (caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL))
+                s.append(", CAPTIVE PORTAL (sign-in page)");
+            if (!caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED)) s.append(", metered");
+        }
+        if (lp != null) {
+            s.append(", interface ").append(lp.getInterfaceName());
+            if (Build.VERSION.SDK_INT >= 29 && lp.getMtu() > 0) s.append(", MTU ").append(lp.getMtu());
+            StringBuilder addr = new StringBuilder();
+            for (android.net.LinkAddress la : lp.getLinkAddresses())
+                addr.append(addr.length() == 0 ? "" : ", ").append(describeAddress(la.getAddress(), false))
+                    .append('/').append(la.getPrefixLength());
+            s.append(", addresses [").append(addr.length() == 0 ? "none" : addr).append(']');
+            StringBuilder dns = new StringBuilder();
+            for (java.net.InetAddress d : lp.getDnsServers())
+                dns.append(dns.length() == 0 ? "" : ", ").append(describeAddress(d, true));
+            s.append(", DNS [").append(dns.length() == 0 ? "none" : dns).append(']');
+            // Active with no name: the automatic mode. Set to a provider: its host name.
+            s.append(lp.isPrivateDnsActive() ? ", Private DNS on" + (lp.getPrivateDnsServerName() != null
+                    ? " (" + lp.getPrivateDnsServerName() + ")" : " (automatic)") : ", Private DNS off");
+            if (lp.getHttpProxy() != null) s.append(", HTTP proxy set");
+        }
+        return s.toString();
+    }
+
+    /**
+     * "IPv4 private 192.168.1.20", "IPv4 carrier NAT 100.70.1.2", "IPv4 public 85.x.x.x", "IPv6 public
+     * 2a02:…", "IPv6 link-local". {@code full}: the whole address even when public (DNS servers: those
+     * are the provider's, not the player's).
+     */
+    static String describeAddress(java.net.InetAddress a, boolean full) {
+        byte[] b = a.getAddress();
+        if (b.length == 4) {
+            int o0 = b[0] & 0xff, o1 = b[1] & 0xff;
+            String kind = a.isLoopbackAddress() ? "loopback" : o0 == 169 && o1 == 254 ? "link-local"
+                    : o0 == 10 || (o0 == 172 && o1 >= 16 && o1 <= 31) || (o0 == 192 && o1 == 168) ? "private"
+                    : o0 == 100 && o1 >= 64 && o1 <= 127 ? "carrier NAT" : "public";
+            return "IPv4 " + kind + " " + (full || !kind.equals("public") ? a.getHostAddress() : o0 + ".x.x.x");
+        }
+        int first = ((b[0] & 0xff) << 8) | (b[1] & 0xff);
+        String text = a.getHostAddress();
+        int pct = text.indexOf('%');   // scope suffix of link-local addresses
+        if (pct >= 0) text = text.substring(0, pct);
+        if (a.isLoopbackAddress()) return "IPv6 loopback";
+        if ((first & 0xffc0) == 0xfe80) return "IPv6 link-local";
+        if ((first & 0xfe00) == 0xfc00) return "IPv6 private " + (full ? text : Integer.toHexString(first) + ":…");
+        if ((first & 0xe000) == 0x2000) return "IPv6 public " + (full ? text : Integer.toHexString(first) + ":…");
+        return "IPv6 other " + (full ? text : Integer.toHexString(first) + ":…");
+    }
+
+    /** Interfaces that are up, with the kinds of their addresses: a VPN's tun0 shows here too. */
+    private static String interfaces() {
+        try {
+            StringBuilder s = new StringBuilder();
+            for (java.net.NetworkInterface ni : java.util.Collections.list(java.net.NetworkInterface.getNetworkInterfaces())) {
+                if (!ni.isUp() || ni.isLoopback()) continue;
+                java.util.Set<String> kinds = new java.util.LinkedHashSet<>();
+                for (java.net.InetAddress a : java.util.Collections.list(ni.getInetAddresses())) {
+                    String d = describeAddress(a, false);
+                    String[] w = d.split(" ");
+                    kinds.add(w[0] + " " + (w.length > 2 && w[1].equals("carrier") ? "carrier NAT" : w[1]));
+                }
+                s.append(s.length() == 0 ? "" : "; ").append(ni.getName());
+                try { s.append(" MTU ").append(ni.getMTU()); } catch (Throwable ignored) {}
+                if (!kinds.isEmpty()) s.append(" (").append(String.join(", ", kinds)).append(')');
+            }
+            return s.length() == 0 ? "none up" : s.toString();
+        } catch (Throwable t) {
+            return "unavailable: " + t;
+        }
     }
 
     private static long meminfoKb(String line) {

@@ -102,7 +102,8 @@ public final class NativeEngine {
         long apkStamp = apkStamp(context);
         File overrides = extractManagedOverrides(context, apkStamp);
         File archive = buildDataArchive(context, dataDir, workDir, apkStamp);
-        File etc = prepareMonoConfig(dataDir, workDir);
+        boolean crossplay = steam != null && steam.ticketFile != null;
+        File etc = prepareMonoConfig(dataDir, workDir, crossplay);
 
         List<String> env = new ArrayList<>();
         env.add("VALDROID_IL2MONO_MANAGED=" + overrides.getAbsolutePath() + ":" + new File(dataDir, "Managed").getAbsolutePath());
@@ -113,7 +114,6 @@ public final class NativeEngine {
 
         addMods(context, instance, gameDir, dataDir, env);
         env.add("VALDROID_STEAM_STATS=" + steamStatsFile(instance).getAbsolutePath());
-        boolean crossplay = steam != null && steam.ticketFile != null;
         if (crossplay) {
             env.add("VALDROID_STEAM_TICKET=" + steam.ticketFile.getAbsolutePath());
             env.add("VALDROID_STEAM_ID=" + Long.toUnsignedString(steam.steamId));
@@ -542,7 +542,7 @@ public final class NativeEngine {
     private static final String DLOPEN_ENTRY =
             "<dllentry dll=\"libil2cpp.so\" name=\"dlopen\" target=\"il2mono_dlopen\"/>";
 
-    private static File prepareMonoConfig(File dataDir, File workDir) throws IOException {
+    private static File prepareMonoConfig(File dataDir, File workDir, boolean crossplay) throws IOException {
         File src = new File(dataDir, "MonoBleedingEdge/etc");
         File dst = new File(workDir, "etc");
         copyTree(src, dst);
@@ -565,7 +565,12 @@ public final class NativeEngine {
                             + "\t<dllmap dll=\"libpthread.so.0\" target=\"libc.so\"/>\n"
                             // PlayFab Party (crossplay): Valheim's PlayFabParty.dll asks for the Linux
                             // file name; the Android build is libparty.so (NativeUnityActivity.loadParty).
-                            + "\t<dllmap dll=\"libParty.so\" target=\"libparty.so\"/>\n"
+                            // Without crossplay (no Steam ticket) the PlayFab login fails and Party,
+                            // started anyway (Join game tab after the EULA), crashes the process in a
+                            // thread of its own. A name that does not exist gives the game a managed
+                            // DllNotFoundException instead, which it survives.
+                            + "\t<dllmap dll=\"libParty.so\" target=\""
+                            + (crossplay ? "libparty.so" : "libparty-crossplay-off.so") + "\"/>\n"
                             + "</configuration>");
             try (OutputStream out = new FileOutputStream(config)) {
                 out.write(text.getBytes(StandardCharsets.UTF_8));

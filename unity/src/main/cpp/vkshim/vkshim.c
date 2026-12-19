@@ -16,8 +16,23 @@
 // Always: which texture compression formats the GPU samples (BC, ETC2, ASTC) and which ones the engine
 // turned on: a game built for a PC ships BC textures, which a GPU without BC gets decompressed.
 // Written for the Mali phones where Unity keeps rendering but no frame reaches the screen.
+//
+// VALDROID_DIAG=1 adds, for crashes that leave nothing behind (PowerVR, 2026-12-17: the process dies on
+// signal 11 with no tombstone and no "Fatal signal" line, a handler before Android's swallows it):
+// - every Vulkan memory allocation and mapping, with the device's memory types and limits;
+// - a SIGSEGV/SIGBUS handler of its own, taken back whenever another handler replaces it, that logs the
+//   fault (registers, read or write, the library and offset of pc and lr, a frame-pointer backtrace, the
+//   mappings around the fault address, the Vulkan mapping it falls in or just past) and then hands the
+//   signal on to the handler it replaced, so the crash itself goes on as before.
+//
+// Always, on PowerVR: memory the CPU can see is allocated 64 KB larger than the engine asks (see
+// HOST_PADDING), because Unity's CPU decompression of BC7 textures writes a few bytes past the end of
+// its upload buffer, and there the driver leaves no mapped memory behind a buffer.
 #include <android/log.h>
 #include <dlfcn.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <signal.h>
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdbool.h>
@@ -26,6 +41,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <sys/mman.h>
+#include <sys/ucontext.h>
 #include <unistd.h>
 
 #define VK_USE_PLATFORM_ANDROID_KHR
@@ -50,6 +67,7 @@ static PFN_vkGetPhysicalDeviceFeatures real_gpu_features;
 static PFN_vkGetPhysicalDeviceFormatProperties real_format_props;
 static PFN_vkGetPhysicalDeviceProperties real_gpu_props;
 static PFN_vkGetPhysicalDeviceProperties2 real_gpu_props2;
+static PFN_vkGetPhysicalDeviceMemoryProperties real_mem_props;
 
 // Device-level calls, per device. A queue shares its device's dispatch table, so the first word of
 // either handle finds the entry.
@@ -72,6 +90,12 @@ typedef struct
     PFN_vkCreateImage create_image;
     PFN_vkDestroyImage destroy_image;
     PFN_vkGetImageMemoryRequirements image_requirements;
+    PFN_vkAllocateMemory allocate_memory;
+    PFN_vkFreeMemory free_memory;
+    PFN_vkMapMemory map_memory;
+    PFN_vkUnmapMemory unmap_memory;
+    bool pad_host;          // host-visible allocations get HOST_PADDING more (PowerVR)
+    uint32_t host_types;    // bit per memory type that is host-visible
 } DeviceFns;
 
 #define MAX_DEVICES 4
@@ -82,6 +106,7 @@ static pthread_mutex_t g_devices_lock = PTHREAD_MUTEX_INITIALIZER;
 static DeviceFns g_trampolines;
 
 void* vkshim_open_custom_loader(const char* driver_path);   // driver.c
+static void install_crash_handler(void);
 
 static void load_real(void)
 {
@@ -106,6 +131,7 @@ static void load_real(void)
     real_format_props = (PFN_vkGetPhysicalDeviceFormatProperties)SYM("vkGetPhysicalDeviceFormatProperties");
     real_gpu_props = (PFN_vkGetPhysicalDeviceProperties)SYM("vkGetPhysicalDeviceProperties");
     real_gpu_props2 = (PFN_vkGetPhysicalDeviceProperties2)SYM("vkGetPhysicalDeviceProperties2");
+    real_mem_props = (PFN_vkGetPhysicalDeviceMemoryProperties)SYM("vkGetPhysicalDeviceMemoryProperties");
     DeviceFns* t = &g_trampolines;
     t->create_swapchain = (PFN_vkCreateSwapchainKHR)SYM("vkCreateSwapchainKHR");
     t->destroy_swapchain = (PFN_vkDestroySwapchainKHR)SYM("vkDestroySwapchainKHR");
@@ -122,9 +148,14 @@ static void load_real(void)
     t->create_image = (PFN_vkCreateImage)SYM("vkCreateImage");
     t->destroy_image = (PFN_vkDestroyImage)SYM("vkDestroyImage");
     t->image_requirements = (PFN_vkGetImageMemoryRequirements)SYM("vkGetImageMemoryRequirements");
+    t->allocate_memory = (PFN_vkAllocateMemory)SYM("vkAllocateMemory");
+    t->free_memory = (PFN_vkFreeMemory)SYM("vkFreeMemory");
+    t->map_memory = (PFN_vkMapMemory)SYM("vkMapMemory");
+    t->unmap_memory = (PFN_vkUnmapMemory)SYM("vkUnmapMemory");
 #undef SYM
     LOG("loaded: system libvulkan %p, vkGetInstanceProcAddr %p", lib, (void*)real_gipa);
     atomic_store(&done, true);
+    install_crash_handler();   // the first Vulkan call: early, before the engine loads any scene
 }
 
 static void* dispatch_key(const void* handle)
@@ -393,6 +424,691 @@ static VKAPI_ATTR void VKAPI_CALL shim_DestroyImage(VkDevice device, VkImage ima
     device_fns(device)->destroy_image(device, image, alloc);
 }
 
+// ------------------------------------------------------------------ Vulkan memory (VALDROID_DIAG only)
+// Every allocation and mapping the engine gets from the driver, so a crash address can be placed: inside
+// a mapping, or just past its end (the engine writing beyond what the driver mapped).
+
+#define MEM_SLOTS 16384
+#define MAX_MEM_LINES 400      // routine allocate/map lines; problems are logged past this
+#define MAX_MEM_PROBLEMS 100
+typedef struct
+{
+    _Atomic uint64_t memory;   // 0 = free, 1 = freed
+    uint64_t size;
+    uint32_t type;
+    _Atomic uintptr_t mapped;  // the pointer the engine got, 0 = not mapped
+    _Atomic uint64_t map_size;
+    uint64_t map_offset;
+} MemEntry;
+static MemEntry g_mem[MEM_SLOTS];
+static pthread_mutex_t g_mem_lock = PTHREAD_MUTEX_INITIALIZER;
+static uint32_t g_mem_type_flags[VK_MAX_MEMORY_TYPES];
+static uint64_t g_mem_alive, g_mem_alive_bytes, g_mem_mapped, g_mem_mapped_bytes;
+static bool g_mem_changed;
+static _Atomic uint64_t g_mem_lines, g_mem_problems;
+
+static uint32_t mem_slot(uint64_t memory)
+{
+    return (uint32_t)((memory * 0x9E3779B97F4A7C15ull) >> 48) & (MEM_SLOTS - 1);
+}
+
+// Under g_mem_lock.
+static MemEntry* mem_find(uint64_t memory)
+{
+    for (uint32_t i = mem_slot(memory), n = 0; n < MEM_SLOTS && g_mem[i].memory; i = (i + 1) & (MEM_SLOTS - 1), n++)
+        if (g_mem[i].memory == memory)
+            return &g_mem[i];
+    return NULL;
+}
+
+static bool mem_line(void)
+{
+    return atomic_fetch_add(&g_mem_lines, 1) < MAX_MEM_LINES;
+}
+
+static bool mem_problem(void)
+{
+    return atomic_fetch_add(&g_mem_problems, 1) < MAX_MEM_PROBLEMS;
+}
+
+// "DHCc": device local, host visible, host coherent, host cached (+ L lazily allocated, P protected).
+static const char* mem_flags_text(uint32_t flags, char* out)
+{
+    char* p = out;
+    if (flags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) *p++ = 'D';
+    if (flags & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT) *p++ = 'H';
+    if (flags & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT) *p++ = 'C';
+    if (flags & VK_MEMORY_PROPERTY_HOST_CACHED_BIT) *p++ = 'c';
+    if (flags & VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT) *p++ = 'L';
+    if (flags & VK_MEMORY_PROPERTY_PROTECTED_BIT) *p++ = 'P';
+    if (p == out) *p++ = '-';
+    *p = '\0';
+    return out;
+}
+
+// Memory types, heaps and the limits that decide how mapped memory may be touched, once per device.
+static void log_memory_layout(VkPhysicalDevice gpu)
+{
+    if (real_gpu_props)
+    {
+        VkPhysicalDeviceProperties props;
+        memset(&props, 0, sizeof(props));
+        real_gpu_props(gpu, &props);
+        const VkPhysicalDeviceLimits* l = &props.limits;
+        LOG("memory limits: nonCoherentAtomSize %llu, minMemoryMapAlignment %zu, bufferImageGranularity %llu,"
+            " maxMemoryAllocationCount %u, minUniformBufferOffsetAlignment %llu, minStorageBufferOffsetAlignment %llu,"
+            " optimalBufferCopyOffsetAlignment %llu, optimalBufferCopyRowPitchAlignment %llu, minTexelBufferOffsetAlignment %llu",
+            (unsigned long long)l->nonCoherentAtomSize, l->minMemoryMapAlignment,
+            (unsigned long long)l->bufferImageGranularity, l->maxMemoryAllocationCount,
+            (unsigned long long)l->minUniformBufferOffsetAlignment, (unsigned long long)l->minStorageBufferOffsetAlignment,
+            (unsigned long long)l->optimalBufferCopyOffsetAlignment,
+            (unsigned long long)l->optimalBufferCopyRowPitchAlignment,
+            (unsigned long long)l->minTexelBufferOffsetAlignment);
+    }
+    if (!real_mem_props)
+        return;
+    VkPhysicalDeviceMemoryProperties mp;
+    memset(&mp, 0, sizeof(mp));
+    real_mem_props(gpu, &mp);
+    for (uint32_t i = 0; i < mp.memoryHeapCount && i < VK_MAX_MEMORY_HEAPS; i++)
+        LOG("memory heap %u: %.1f MB, flags 0x%x", i, mp.memoryHeaps[i].size / 1048576.0, mp.memoryHeaps[i].flags);
+    for (uint32_t i = 0; i < mp.memoryTypeCount && i < VK_MAX_MEMORY_TYPES; i++)
+    {
+        char f[8];
+        g_mem_type_flags[i] = mp.memoryTypes[i].propertyFlags;
+        LOG("memory type %u: heap %u, %s (0x%x)", i, mp.memoryTypes[i].heapIndex,
+            mem_flags_text(mp.memoryTypes[i].propertyFlags, f), mp.memoryTypes[i].propertyFlags);
+    }
+}
+
+// PowerVR (Pixel 10/11, Tensor G5/G6; 2026-12-17): Unity decompresses BC7 textures on the CPU (the GPU
+// has no BC) straight into a mapped upload buffer, and for the smallest mip levels it writes whole 4x4
+// blocks where it reserved less, a few bytes past what it set aside. At the very end of a 32 MB buffer
+// that is past the end of the mapping, and the PowerVR driver maps its buffers with unmapped gaps
+// between them: SIGSEGV in DecompressBC7, a write at exactly the first byte after the buffer. Other
+// drivers evidently have mapped memory there and the stray bytes land harmlessly. So memory the CPU can
+// see is allocated this much larger: the engine never uses the extra, and the stray bytes land in it.
+// Only for a plain allocation: a dedicated or imported one must have the exact size.
+#define HOST_PADDING (64 * 1024)
+
+static bool may_pad(const VkMemoryAllocateInfo* info)
+{
+    for (const VkBaseInStructure* p = info->pNext; p; p = p->pNext)
+        if (p->sType != VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO &&
+            p->sType != VK_STRUCTURE_TYPE_MEMORY_PRIORITY_ALLOCATE_INFO_EXT)
+            return false;
+    return true;
+}
+
+static VKAPI_ATTR VkResult VKAPI_CALL shim_AllocateMemory(VkDevice device, const VkMemoryAllocateInfo* info,
+                                                         const VkAllocationCallbacks* alloc, VkDeviceMemory* memory)
+{
+    DeviceFns* f = device_fns(device);
+    uint32_t type = info->memoryTypeIndex;
+    VkMemoryAllocateInfo padded;
+    const VkMemoryAllocateInfo* use = info;
+    if (f->pad_host && type < 32 && (f->host_types & (1u << type)) && may_pad(info))
+    {
+        padded = *info;
+        padded.allocationSize += HOST_PADDING;
+        use = &padded;
+    }
+    VkResult r = f->allocate_memory(device, use, alloc, memory);
+    if (r != VK_SUCCESS && use != info)   // the padding must never be why an allocation fails
+        r = f->allocate_memory(device, use = info, alloc, memory);
+    if (!diag_on())
+        return r;
+    if (r == VK_SUCCESS)
+    {
+        uint64_t m = (uint64_t)*memory;
+        pthread_mutex_lock(&g_mem_lock);
+        for (uint32_t i = mem_slot(m), n = 0; n < MEM_SLOTS; i = (i + 1) & (MEM_SLOTS - 1), n++)
+        {
+            if (g_mem[i].memory > 1)
+                continue;
+            g_mem[i].size = info->allocationSize;
+            g_mem[i].type = type;
+            g_mem[i].map_offset = 0;
+            atomic_store(&g_mem[i].map_size, 0);
+            atomic_store(&g_mem[i].mapped, 0);
+            atomic_store(&g_mem[i].memory, m);
+            g_mem_alive++;
+            g_mem_alive_bytes += info->allocationSize;
+            g_mem_changed = true;
+            break;
+        }
+        pthread_mutex_unlock(&g_mem_lock);
+    }
+    if (r == VK_SUCCESS ? mem_line() : mem_problem())
+    {
+        char flags[8];
+        LOG("vkAllocateMemory(%llu bytes, type %u %s) -> %d, memory 0x%llx%s", (unsigned long long)info->allocationSize,
+            type, mem_flags_text(type < VK_MAX_MEMORY_TYPES ? g_mem_type_flags[type] : 0, flags), r,
+            r == VK_SUCCESS ? (unsigned long long)*memory : 0ull, use != info ? " (+64 KB padding)" : "");
+    }
+    return r;
+}
+
+static VKAPI_ATTR void VKAPI_CALL shim_FreeMemory(VkDevice device, VkDeviceMemory memory, const VkAllocationCallbacks* alloc)
+{
+    if (memory && diag_on())
+    {
+        pthread_mutex_lock(&g_mem_lock);
+        MemEntry* e = mem_find((uint64_t)memory);
+        if (e)
+        {
+            if (atomic_load(&e->mapped))   // freeing mapped memory unmaps it
+            {
+                g_mem_mapped--;
+                g_mem_mapped_bytes -= atomic_load(&e->map_size);
+            }
+            atomic_store(&e->mapped, 0);
+            atomic_store(&e->map_size, 0);
+            g_mem_alive--;
+            g_mem_alive_bytes -= e->size;
+            g_mem_changed = true;
+            atomic_store(&e->memory, 1);
+        }
+        pthread_mutex_unlock(&g_mem_lock);
+        if (mem_line())
+            LOG("vkFreeMemory(0x%llx)", (unsigned long long)memory);
+    }
+    device_fns(device)->free_memory(device, memory, alloc);
+}
+
+// Whether the page holding this address is mapped at all (mincore fails with ENOMEM on a hole).
+static bool page_mapped(uintptr_t a)
+{
+    static uintptr_t page;
+    if (!page)
+        page = (uintptr_t)sysconf(_SC_PAGESIZE);
+    unsigned char v;
+    return mincore((void*)(a & ~(page - 1)), 1, &v) == 0 || errno != ENOMEM;
+}
+
+static VKAPI_ATTR VkResult VKAPI_CALL shim_MapMemory(VkDevice device, VkDeviceMemory memory, VkDeviceSize offset,
+                                                    VkDeviceSize size, VkMemoryMapFlags flags, void** data)
+{
+    VkResult r = device_fns(device)->map_memory(device, memory, offset, size, flags, data);
+    uint64_t alloc_size = 0;
+    uint32_t type = 0;
+    uintptr_t p = r == VK_SUCCESS ? (uintptr_t)*data : 0;
+    pthread_mutex_lock(&g_mem_lock);
+    MemEntry* e = mem_find((uint64_t)memory);
+    if (e)
+    {
+        alloc_size = e->size;
+        type = e->type;
+    }
+    uint64_t length = size == VK_WHOLE_SIZE ? (alloc_size > offset ? alloc_size - offset : 0) : size;
+    if (e && p)
+    {
+        if (!atomic_load(&e->mapped))
+            g_mem_mapped++;
+        else
+            g_mem_mapped_bytes -= atomic_load(&e->map_size);
+        g_mem_mapped_bytes += length;
+        e->map_offset = offset;
+        atomic_store(&e->map_size, length);
+        atomic_store(&e->mapped, p);
+        g_mem_changed = true;
+    }
+    pthread_mutex_unlock(&g_mem_lock);
+    // The whole range the engine may now touch must be mapped: a hole at its first or last byte is
+    // exactly a crash waiting to happen.
+    bool first_ok = !p || !length || page_mapped(p), last_ok = !p || !length || page_mapped(p + length - 1);
+    bool bad = r != VK_SUCCESS || !first_ok || !last_ok;
+    if (bad ? mem_problem() : mem_line())
+    {
+        char f[8];
+        LOG("vkMapMemory(0x%llx, offset %llu, size %s%llu, allocation %llu bytes, type %u %s) -> %d, %p..%p%s%s%s",
+            (unsigned long long)memory, (unsigned long long)offset, size == VK_WHOLE_SIZE ? "whole = " : "",
+            (unsigned long long)length, (unsigned long long)alloc_size, type,
+            mem_flags_text(type < VK_MAX_MEMORY_TYPES ? g_mem_type_flags[type] : 0, f), r, (void*)p,
+            (void*)(p && length ? p + length : 0), e ? "" : ", allocation not seen",
+            first_ok ? "" : ", FIRST PAGE NOT MAPPED", last_ok ? "" : ", LAST PAGE NOT MAPPED");
+    }
+    return r;
+}
+
+static VKAPI_ATTR void VKAPI_CALL shim_UnmapMemory(VkDevice device, VkDeviceMemory memory)
+{
+    pthread_mutex_lock(&g_mem_lock);
+    MemEntry* e = mem_find((uint64_t)memory);
+    if (e && atomic_load(&e->mapped))
+    {
+        g_mem_mapped--;
+        g_mem_mapped_bytes -= atomic_load(&e->map_size);
+        atomic_store(&e->mapped, 0);
+        atomic_store(&e->map_size, 0);
+        g_mem_changed = true;
+    }
+    pthread_mutex_unlock(&g_mem_lock);
+    if (mem_line())
+        LOG("vkUnmapMemory(0x%llx)", (unsigned long long)memory);
+    device_fns(device)->unmap_memory(device, memory);
+}
+
+// ------------------------------------------------------------------ crash report (VALDROID_DIAG only)
+// Runs in the signal handler: no malloc, no locks of ours; the Vulkan tables are read as they are.
+// LOG (liblog) and dladdr are not strictly async-signal-safe; a crash inside either would hang the
+// report, which is acceptable for a diagnostic run.
+
+#define FULL_REPORTS 4     // full reports per process
+#define SHORT_REPORTS 20   // one-line reports after those, and for faults near address 0 (managed null checks)
+
+static struct sigaction g_prev_segv, g_prev_bus;
+static _Atomic int g_crash_tid;
+static _Atomic uintptr_t g_crash_addr, g_crash_pc;
+static _Atomic int g_full_reports, g_short_reports;
+static char g_maps[1 << 20];   // /proc/self/maps, read at a full report; untouched pages cost nothing
+static size_t g_maps_len;
+
+typedef struct
+{
+    uintptr_t start, end, offset;
+    char perms[5];
+    const char* path;
+    int path_len;
+} MapLine;
+
+static void maps_load(void)
+{
+    g_maps_len = 0;
+    int fd = open("/proc/self/maps", O_RDONLY | O_CLOEXEC);
+    if (fd < 0)
+        return;
+    while (g_maps_len < sizeof(g_maps) - 1)
+    {
+        ssize_t n = read(fd, g_maps + g_maps_len, sizeof(g_maps) - 1 - g_maps_len);
+        if (n <= 0)
+            break;
+        g_maps_len += (size_t)n;
+    }
+    close(fd);
+    g_maps[g_maps_len] = '\0';
+}
+
+static const char* parse_hex(const char* p, const char* end, uintptr_t* out)
+{
+    uintptr_t v = 0;
+    for (; p < end; p++)
+    {
+        char c = *p;
+        int d = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
+        if (d < 0)
+            break;
+        v = v << 4 | (uintptr_t)d;
+    }
+    *out = v;
+    return p;
+}
+
+// "start-end perms offset dev inode path"; false at the end of the table.
+static bool maps_next(size_t* pos, MapLine* m)
+{
+    if (*pos >= g_maps_len)
+        return false;
+    const char* p = g_maps + *pos;
+    const char* eol = memchr(p, '\n', g_maps_len - *pos);
+    if (!eol)
+        eol = g_maps + g_maps_len;
+    *pos = (size_t)(eol - g_maps) + 1;
+    p = parse_hex(p, eol, &m->start);
+    if (p < eol && *p == '-')
+        p++;
+    p = parse_hex(p, eol, &m->end);
+    while (p < eol && *p == ' ')
+        p++;
+    memset(m->perms, 0, sizeof(m->perms));
+    for (int i = 0; i < 4 && p < eol; i++)
+        m->perms[i] = *p++;
+    while (p < eol && *p == ' ')
+        p++;
+    p = parse_hex(p, eol, &m->offset);
+    for (int field = 0; field < 2; field++)   // dev, inode
+    {
+        while (p < eol && *p == ' ')
+            p++;
+        while (p < eol && *p != ' ')
+            p++;
+    }
+    while (p < eol && *p == ' ')
+        p++;
+    m->path = p;
+    m->path_len = (int)(eol - p);
+    return true;
+}
+
+static void map_text(const MapLine* m, char* out, size_t size)
+{
+    snprintf(out, size, "0x%lx-0x%lx %s %.1f KB, offset 0x%lx, %.*s", (unsigned long)m->start, (unsigned long)m->end,
+             m->perms, (m->end - m->start) / 1024.0, (unsigned long)m->offset, m->path_len ? m->path_len : 11,
+             m->path_len ? m->path : "(anonymous)");
+}
+
+// Strips a pointer-authentication code from a return address (xpaclri: a no-op without PAC).
+static uintptr_t strip_pac(uintptr_t a)
+{
+#if defined(__aarch64__)
+    register uintptr_t x30 __asm__("x30") = a;
+    __asm__("hint #7" : "+r"(x30));
+    return x30;
+#else
+    return a;
+#endif
+}
+
+// "libunity.so+0x123456 (symbol+0x10)": the offset is from the library's load base, as a symbolizer wants it.
+static void code_text(uintptr_t a, char* out, size_t size)
+{
+    Dl_info info;
+    memset(&info, 0, sizeof(info));
+    if (!a || !dladdr((void*)a, &info) || !info.dli_fname)
+    {
+        snprintf(out, size, "0x%lx (no library: JIT code, anonymous memory or not mapped)", (unsigned long)a);
+        return;
+    }
+    const char* name = strrchr(info.dli_fname, '/');
+    name = name ? name + 1 : info.dli_fname;
+    if (info.dli_sname)
+        snprintf(out, size, "0x%lx %s+0x%lx (%s+0x%lx)", (unsigned long)a, name, (unsigned long)(a - (uintptr_t)info.dli_fbase),
+                 info.dli_sname, (unsigned long)(a - (uintptr_t)info.dli_saddr));
+    else
+        snprintf(out, size, "0x%lx %s+0x%lx", (unsigned long)a, name, (unsigned long)(a - (uintptr_t)info.dli_fbase));
+}
+
+// The Vulkan mapping holding the address, or the nearest ones below and above it.
+static void vulkan_text(uintptr_t a, char* out, size_t size)
+{
+    const MemEntry *in = NULL, *below = NULL, *above = NULL;
+    uintptr_t below_end = 0, above_start = 0;
+    for (int i = 0; i < MEM_SLOTS; i++)
+    {
+        const MemEntry* e = &g_mem[i];
+        uintptr_t p = atomic_load(&e->mapped);
+        uint64_t n = atomic_load(&e->map_size);
+        if (!p || atomic_load(&e->memory) <= 1)
+            continue;
+        if (a >= p && a < p + n)
+            in = e;
+        else if (a >= p + n && (!below || p + n > below_end))
+        {
+            below = e;
+            below_end = p + n;
+        }
+        else if (a < p && (!above || p < above_start))
+        {
+            above = e;
+            above_start = p;
+        }
+    }
+    size_t len = 0;
+    if (in)
+        len += (size_t)snprintf(out + len, size - len, "INSIDE Vulkan mapping %p (+%lu of %llu bytes, memory 0x%llx, type %u)",
+                                (void*)atomic_load(&in->mapped), (unsigned long)(a - atomic_load(&in->mapped)),
+                                (unsigned long long)atomic_load(&in->map_size), (unsigned long long)atomic_load(&in->memory),
+                                in->type);
+    else if (!below && !above)
+        len += (size_t)snprintf(out + len, size - len, "no Vulkan memory is mapped");
+    if (!in && below && len < size)
+        len += (size_t)snprintf(out + len, size - len, "%lu bytes PAST THE END of Vulkan mapping %p (%llu bytes, memory 0x%llx, type %u)",
+                                (unsigned long)(a - below_end), (void*)atomic_load(&below->mapped),
+                                (unsigned long long)atomic_load(&below->map_size), (unsigned long long)atomic_load(&below->memory),
+                                below->type);
+    if (!in && above && len < size)
+        snprintf(out + len, size - len, "%s%lu bytes before Vulkan mapping %p (%llu bytes, memory 0x%llx, type %u)",
+                 below ? "; " : "", (unsigned long)(above_start - a), (void*)atomic_load(&above->mapped),
+                 (unsigned long long)atomic_load(&above->map_size), (unsigned long long)atomic_load(&above->memory), above->type);
+}
+
+static const char* signal_text(int sig, int code)
+{
+    if (sig == SIGBUS)
+        return code == BUS_ADRALN ? "SIGBUS (misaligned)" : code == BUS_ADRERR ? "SIGBUS (no such address in the object)" : "SIGBUS";
+    return code == SEGV_MAPERR ? "SIGSEGV (SEGV_MAPERR: address not mapped)"
+         : code == SEGV_ACCERR ? "SIGSEGV (SEGV_ACCERR: mapped, access not allowed)"
+         : code == 8 ? "SIGSEGV (SEGV_MTEAERR: memory tag mismatch, async)"
+         : code == 9 ? "SIGSEGV (SEGV_MTESERR: memory tag mismatch)" : "SIGSEGV";
+}
+
+static void crash_report(int sig, siginfo_t* si, ucontext_t* uc)
+{
+    uintptr_t fault = (uintptr_t)si->si_addr;
+    char comm[32] = "?", a[384], b[384];
+    snprintf(a, sizeof(a), "/proc/self/task/%d/comm", gettid());
+    int fd = open(a, O_RDONLY | O_CLOEXEC);
+    if (fd >= 0)
+    {
+        ssize_t n = read(fd, comm, sizeof(comm) - 1);
+        comm[n > 0 ? n : 0] = '\0';
+        if (n > 0 && comm[n - 1] == '\n')
+            comm[n - 1] = '\0';
+        close(fd);
+    }
+#if defined(__aarch64__)
+    const struct sigcontext* mc = &uc->uc_mcontext;
+    uintptr_t pc = mc->pc, lr = strip_pac(mc->regs[30]), sp = mc->sp, fp = mc->regs[29];
+    // ESR (exception syndrome) says whether the access was a read or a write.
+    const char* access = "";
+#ifdef ESR_MAGIC
+    for (const struct _aarch64_ctx* h = (const struct _aarch64_ctx*)mc->__reserved;
+         (const uint8_t*)h + sizeof(*h) <= mc->__reserved + sizeof(mc->__reserved) && h->magic && h->size;
+         h = (const struct _aarch64_ctx*)((const uint8_t*)h + h->size))
+        if (h->magic == ESR_MAGIC)
+        {
+            uint64_t esr = ((const struct esr_context*)h)->esr;
+            uint32_t ec = (uint32_t)(esr >> 26);
+            access = ec == 0x24 ? ((esr & (1u << 6)) ? ", WRITE" : ", READ") : ec == 0x20 ? ", EXECUTE" : "";
+            break;
+        }
+#endif
+#else
+    uintptr_t pc = 0, lr = 0, sp = 0, fp = 0;
+    const char* access = "";
+#endif
+    bool full = fault >= 0x10000 && atomic_fetch_add(&g_full_reports, 1) < FULL_REPORTS;
+    if (!full)
+    {
+        if (atomic_fetch_add(&g_short_reports, 1) >= SHORT_REPORTS)
+            return;
+        vulkan_text(fault, b, sizeof(b));
+        LOG("CRASH (short): %s%s at 0x%lx, thread %d '%s', pc 0x%lx, lr 0x%lx; %s", signal_text(sig, si->si_code), access,
+            (unsigned long)fault, gettid(), comm, (unsigned long)pc, (unsigned long)lr, b);
+        // Which library the code is in: a crash in a thread of another library (PlayFab Party's
+        // start on Android 17) is otherwise only a bare address.
+        code_text(pc, a, sizeof(a));
+        code_text(lr, b, sizeof(b));
+        LOG("CRASH (short): pc %s, lr %s", a, b);
+        return;
+    }
+    LOG("CRASH: %s%s at 0x%lx, thread %d '%s' (report %d of at most %d; the signal goes on to the previous handler)",
+        signal_text(sig, si->si_code), access, (unsigned long)fault, gettid(), comm, atomic_load(&g_full_reports), FULL_REPORTS);
+    code_text(pc, a, sizeof(a));
+    LOG("CRASH: pc %s", a);
+    code_text(lr, a, sizeof(a));
+    LOG("CRASH: lr %s", a);
+#if defined(__aarch64__)
+    for (int i = 0; i < 28; i += 4)
+        LOG("CRASH: x%-2d %016llx  x%-2d %016llx  x%-2d %016llx  x%-2d %016llx", i, (unsigned long long)mc->regs[i],
+            i + 1, (unsigned long long)mc->regs[i + 1], i + 2, (unsigned long long)mc->regs[i + 2], i + 3,
+            (unsigned long long)mc->regs[i + 3]);
+    LOG("CRASH: x28 %016llx  fp  %016llx  sp  %016llx  pstate %016llx", (unsigned long long)mc->regs[28],
+        (unsigned long long)fp, (unsigned long long)sp, (unsigned long long)mc->pstate);
+#endif
+    vulkan_text(fault, a, sizeof(a));
+    LOG("CRASH: fault address: %s", a);
+    // The mappings around the fault address: which one holds it, or what ends just before and starts after.
+    maps_load();
+    MapLine m, hit = { 0 }, before = { 0 }, after = { 0 }, stack = { 0 };
+    bool in_map = false, have_before = false, have_after = false, have_stack = false;
+    for (size_t pos = 0; maps_next(&pos, &m);)
+    {
+        if (fault >= m.start && fault < m.end)
+        {
+            hit = m;
+            in_map = true;
+        }
+        else if (m.end <= fault && (!have_before || m.end > before.end))
+        {
+            before = m;
+            have_before = true;
+        }
+        else if (m.start > fault && (!have_after || m.start < after.start))
+        {
+            after = m;
+            have_after = true;
+        }
+        if (sp >= m.start && sp < m.end)
+        {
+            stack = m;
+            have_stack = true;
+        }
+    }
+    if (!g_maps_len)
+        LOG("CRASH: /proc/self/maps could not be read");
+    if (in_map)
+    {
+        map_text(&hit, a, sizeof(a));
+        LOG("CRASH: fault address is in %s", a);
+    }
+    else if (g_maps_len)
+        LOG("CRASH: fault address is not mapped");
+    if (have_before)
+    {
+        map_text(&before, a, sizeof(a));
+        LOG("CRASH: mapping before it (ends %lu bytes below): %s", (unsigned long)(fault - before.end), a);
+    }
+    if (have_after)
+    {
+        map_text(&after, a, sizeof(a));
+        LOG("CRASH: mapping after it (starts %lu bytes above): %s", (unsigned long)(after.start - fault), a);
+    }
+    // Backtrace by frame pointers (Android builds for arm64 keep them), bounded by the stack mapping.
+    uintptr_t lo = have_stack ? stack.start : 0, hi = have_stack ? stack.end : 0;
+    for (int i = 0; i < 32 && have_stack && fp >= lo && fp + 16 <= hi && !(fp & 7); i++)
+    {
+        uintptr_t next = ((const uintptr_t*)fp)[0], ret = strip_pac(((const uintptr_t*)fp)[1]);
+        code_text(ret, a, sizeof(a));
+        LOG("CRASH: frame #%02d %s", i + 1, a);
+        if (next <= fp)
+            break;
+        fp = next;
+    }
+    // Words on the stack that point into a library: a rougher trace that survives code without frame pointers.
+    int shown = 0;
+    for (uintptr_t p = sp; have_stack && p + 8 <= hi && p < sp + 8192 && shown < 16; p += 8)
+    {
+        uintptr_t v = strip_pac(*(const uintptr_t*)p);
+        Dl_info info;
+        if (v < 0x10000 || !dladdr((void*)v, &info) || !info.dli_fname)
+            continue;
+        code_text(v, a, sizeof(a));
+        LOG("CRASH: stack +0x%lx %s", (unsigned long)(p - sp), a);
+        shown++;
+    }
+    // Vulkan calls in flight (on any thread) at the moment of the crash.
+    uint64_t t = now_ns();
+    for (int i = 0; i < MAX_SLOTS; i++)
+    {
+        const char* fn = atomic_load(&g_slots[i].fn);
+        uint64_t since = atomic_load(&g_slots[i].since);
+        if (fn)
+            LOG("CRASH: in flight: %s on thread %d for %llu ms", fn, atomic_load(&g_slots[i].tid),
+                since && since < t ? (unsigned long long)((t - since) / 1000000) : 0ull);
+    }
+    LOG("CRASH: end of report");
+}
+
+static void crash_handler(int sig, siginfo_t* si, void* ucv)
+{
+    int saved_errno = errno;
+    int tid = gettid();
+    uintptr_t addr = (uintptr_t)si->si_addr;
+#if defined(__aarch64__)
+    uintptr_t pc = ((ucontext_t*)ucv)->uc_mcontext.pc;
+#else
+    uintptr_t pc = 0;
+#endif
+    // The same fault again on this thread, before we returned: a handler we chained to chains back to us
+    // (it took ours as its previous one). Ending the cycle: the default action ends the process.
+    if (atomic_load(&g_crash_tid) == tid && atomic_load(&g_crash_addr) == addr && atomic_load(&g_crash_pc) == pc)
+    {
+        signal(sig, SIG_DFL);
+        errno = saved_errno;
+        return;
+    }
+    int expected = 0;
+    bool mine = atomic_compare_exchange_strong(&g_crash_tid, &expected, tid);
+    if (mine)
+    {
+        atomic_store(&g_crash_addr, addr);
+        atomic_store(&g_crash_pc, pc);
+        crash_report(sig, si, (ucontext_t*)ucv);
+    }
+    struct sigaction prev = sig == SIGBUS ? g_prev_bus : g_prev_segv;
+    if (prev.sa_flags & SA_SIGINFO)
+    {
+        if (prev.sa_sigaction)
+            prev.sa_sigaction(sig, si, ucv);
+    }
+    else if (prev.sa_handler == SIG_DFL)
+        signal(sig, SIG_DFL);   // returning runs the faulting instruction again, and the default action ends the process
+    else if (prev.sa_handler != SIG_IGN)
+        prev.sa_handler(sig);
+    // The previous handler dealt with it (a managed null reference, for one) and returned: carry on.
+    if (mine)
+    {
+        atomic_store(&g_crash_addr, 0);
+        atomic_store(&g_crash_pc, 0);
+        atomic_store(&g_crash_tid, 0);
+    }
+    errno = saved_errno;
+}
+
+static uintptr_t handler_address(const struct sigaction* sa)
+{
+    return (sa->sa_flags & SA_SIGINFO) ? (uintptr_t)sa->sa_sigaction : (uintptr_t)sa->sa_handler;
+}
+
+// Puts our handler in front of the current one, which becomes the one we hand the signal on to.
+static void take_signal(int sig, const char* name, struct sigaction* prev, bool again)
+{
+    struct sigaction cur;
+    memset(&cur, 0, sizeof(cur));
+    if (sigaction(sig, NULL, &cur) != 0 || ((cur.sa_flags & SA_SIGINFO) && cur.sa_sigaction == crash_handler))
+        return;
+    char owner[384];
+    uintptr_t h = handler_address(&cur);
+    if (h == (uintptr_t)SIG_DFL || h == (uintptr_t)SIG_IGN)
+        snprintf(owner, sizeof(owner), "%s", h == (uintptr_t)SIG_DFL ? "the default action" : "ignored");
+    else
+        code_text(h, owner, sizeof(owner));
+    struct sigaction sa;
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_sigaction = crash_handler;
+    sa.sa_flags = SA_SIGINFO | SA_ONSTACK;
+    sigemptyset(&sa.sa_mask);
+    *prev = cur;
+    if (sigaction(sig, &sa, NULL) != 0)
+    {
+        LOG("crash report: %s handler not installed (errno %d)", name, errno);
+        return;
+    }
+    LOG("crash report: %s handler %s; the one it hands on to: %s", name,
+        again ? "taken back from a handler installed after it" : "installed", owner);
+}
+
+static void install_crash_handler(void)
+{
+    if (!diag_on())
+        return;
+    static atomic_bool installed;
+    bool again = atomic_exchange(&installed, true);
+    take_signal(SIGSEGV, "SIGSEGV", &g_prev_segv, again);
+    take_signal(SIGBUS, "SIGBUS", &g_prev_bus, again);
+}
+
 // What the GPU can sample and what the engine turned on, once per device.
 static void log_texture_compression(VkPhysicalDevice gpu, const VkDeviceCreateInfo* info)
 {
@@ -460,7 +1176,18 @@ static void* watchdog(void* arg)
                 images_line(line, sizeof(line), 1);
                 LOG("images: %s", line);
             }
+            pthread_mutex_lock(&g_mem_lock);
+            bool mem_changed = g_mem_changed;
+            g_mem_changed = false;
+            uint64_t alive = g_mem_alive, alive_bytes = g_mem_alive_bytes, mapped = g_mem_mapped,
+                     mapped_bytes = g_mem_mapped_bytes;
+            pthread_mutex_unlock(&g_mem_lock);
+            if (mem_changed)
+                LOG("vulkan memory: %llu allocations, %.1f MB; %llu mapped, %.1f MB", (unsigned long long)alive,
+                    alive_bytes / 1048576.0, (unsigned long long)mapped, mapped_bytes / 1048576.0);
         }
+        // Mono and the engine install crash handlers of their own as they start: ours goes back in front.
+        install_crash_handler();
         uint64_t t = now_ns();
         uint64_t calls = atomic_load(&c_acquire.calls) + atomic_load(&c_submit.calls) + atomic_load(&c_present.calls);
         char stuck[256] = "";
@@ -516,6 +1243,29 @@ static void start_watchdog(void)
 
 // ------------------------------------------------------------------ instance level
 
+// Which memory types get HOST_PADDING on this device: the host-visible ones, on PowerVR only.
+static void host_padding_setup(DeviceFns* f, VkPhysicalDevice gpu)
+{
+    f->pad_host = false;
+    f->host_types = 0;
+    if (!real_gpu_props || !real_mem_props)
+        return;
+    VkPhysicalDeviceProperties props;
+    memset(&props, 0, sizeof(props));
+    real_gpu_props(gpu, &props);
+    if (props.vendorID != 0x1010)   // Imagination (PowerVR)
+        return;
+    VkPhysicalDeviceMemoryProperties mp;
+    memset(&mp, 0, sizeof(mp));
+    real_mem_props(gpu, &mp);
+    for (uint32_t i = 0; i < mp.memoryTypeCount && i < 32; i++)
+        if (mp.memoryTypes[i].propertyFlags & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT)
+            f->host_types |= 1u << i;
+    f->pad_host = f->host_types != 0;
+    LOG("PowerVR: memory the CPU can see (types 0x%x) is allocated %d KB larger, room for Unity's BC7"
+        " decompression writing past the end of its upload buffers", f->host_types, HOST_PADDING / 1024);
+}
+
 static VKAPI_ATTR VkResult VKAPI_CALL shim_CreateDevice(VkPhysicalDevice gpu, const VkDeviceCreateInfo* info,
                                                        const VkAllocationCallbacks* alloc, VkDevice* device)
 {
@@ -528,6 +1278,8 @@ static VKAPI_ATTR VkResult VKAPI_CALL shim_CreateDevice(VkPhysicalDevice gpu, co
     if (r != VK_SUCCESS)
         return r;
     log_texture_compression(gpu, info);
+    if (diag_on())
+        log_memory_layout(gpu);
     pthread_mutex_lock(&g_devices_lock);
     DeviceFns* f = NULL;
     for (int i = 0; i < MAX_DEVICES && !f; i++)
@@ -553,12 +1305,18 @@ static VKAPI_ATTR VkResult VKAPI_CALL shim_CreateDevice(VkPhysicalDevice gpu, co
         GET(destroy_image, "vkDestroyImage");
         GET(image_requirements, "vkGetImageMemoryRequirements");
         GET(device_wait_idle, "vkDeviceWaitIdle");
+        GET(allocate_memory, "vkAllocateMemory");
+        GET(free_memory, "vkFreeMemory");
+        GET(map_memory, "vkMapMemory");
+        GET(unmap_memory, "vkUnmapMemory");
 #undef GET
+        host_padding_setup(f, gpu);
         f->key = dispatch_key(d);
     }
     else
         LOG("more than %d devices: device %p is not observed", MAX_DEVICES, (void*)*device);
     pthread_mutex_unlock(&g_devices_lock);
+    install_crash_handler();
     start_watchdog();
     return r;
 }
@@ -872,6 +1630,16 @@ static PFN_vkVoidFunction device_hook(const char* name)
         return (PFN_vkVoidFunction)shim_CreateImage;
     if (diag_on() && !strcmp(name, "vkDestroyImage"))
         return (PFN_vkVoidFunction)shim_DestroyImage;
+    // Memory too: allocations and mappings, to place a crash address (see the crash report).
+    // Allocation always: the PowerVR padding (shim_AllocateMemory); it only logs with VALDROID_DIAG.
+    if (!strcmp(name, "vkAllocateMemory"))
+        return (PFN_vkVoidFunction)shim_AllocateMemory;
+    if (diag_on() && !strcmp(name, "vkFreeMemory"))
+        return (PFN_vkVoidFunction)shim_FreeMemory;
+    if (diag_on() && !strcmp(name, "vkMapMemory"))
+        return (PFN_vkVoidFunction)shim_MapMemory;
+    if (diag_on() && !strcmp(name, "vkUnmapMemory"))
+        return (PFN_vkVoidFunction)shim_UnmapMemory;
     for (size_t i = 0; i < sizeof(g_device_hooks) / sizeof(g_device_hooks[0]); i++)
         if (!strcmp(name, g_device_hooks[i].name))
             return g_device_hooks[i].fn;
