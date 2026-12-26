@@ -103,6 +103,16 @@ public final class ValheimPrefsSync {
     public static Map<String, Integer> newerNativeInts(Context context, File instanceDir) {
         File f = androidFile(context), linux = linuxFile(instanceDir);
         if (!f.isFile() || (linux.isFile() && linux.lastModified() >= f.lastModified())) return null;
+        return nativeInts(context);
+    }
+
+    /**
+     * The Android player's int settings as they are now, else null (no file, or unreadable). Right
+     * after {@link #toNative} these are what the native engine is about to run with.
+     */
+    public static Map<String, Integer> nativeInts(Context context) {
+        File f = androidFile(context);
+        if (!f.isFile()) return null;
         try {
             Map<String, Integer> out = new LinkedHashMap<>();
             for (Map.Entry<String, Pref> e : readAndroid(f).entrySet())

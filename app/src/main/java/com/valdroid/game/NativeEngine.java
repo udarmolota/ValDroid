@@ -198,6 +198,17 @@ public final class NativeEngine {
             Log.w(TAG, "graphics preset failed", t);
         }
         ValheimPrefsSync.toNative(context, gameDir);
+        // The player changed graphics in game: no profile is in charge any more, Minimal included. Its
+        // extras on top of the game (no shadows, no pixel lights, LOD bias 0.5, smaller textures) end
+        // here, or the game's own sliders for them silently do nothing.
+        if (is.isGraphicsMinimal()) {
+            java.util.Map<String, Integer> now = ValheimPrefsSync.nativeInts(context);
+            if (now != null && com.valdroid.ValheimInstanceSetup.detectGraphicsPreset(now)
+                    != com.valdroid.InstanceSettings.GFX_MINIMAL) {
+                is.setGraphicsMinimal(false);
+                Log.i(TAG, "graphics changed in game: Minimal extras off");
+            }
+        }
     }
 
     /**

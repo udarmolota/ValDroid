@@ -235,9 +235,10 @@ public class InstanceSettings {
      * nothing to write. This replaced "stamp the preset on every launch", which silently undid
      * whatever the player changed in game.
      *
-     * With no stored value: an instance whose game has never saved graphics settings starts on the
-     * profile with the most FPS for its engine without anyone opening the settings: GFX_MINIMAL on
-     * the native engine, GFX_ULTRA (Very low, tuned for emulation) on the box64 engines.
+     * With no stored value: an instance whose game has never saved graphics settings starts on a
+     * profile picked for its engine without anyone opening the settings: on the native engine
+     * GFX_MINIMAL only on a GPU too weak for it (GpuInfo.isWeakForNativeEngine), GFX_LOW elsewhere;
+     * GFX_ULTRA (Very low, tuned for emulation) on the box64 engines.
      * One whose game has saved them gets GFX_KEEP — it was played before. "Has saved them" is
      * decided by the GraphicsQualityMode key, NOT by the settings file existing: our own install
      * step creates that file, which made every new instance look played (see
@@ -247,7 +248,8 @@ public class InstanceSettings {
         if (p.contains(pfx + "gfx_pending")) return p.getInt(pfx + "gfx_pending", GFX_KEEP);
         java.io.File dir = com.valdroid.AppStorage.requireSingleton().getInstanceDir(instanceName);
         if (com.valdroid.ValheimInstanceSetup.hasGameGraphicsSettings(dir)) return GFX_KEEP;
-        return isNativeEngine() ? GFX_MINIMAL : GFX_ULTRA;
+        if (!isNativeEngine()) return GFX_ULTRA;
+        return com.valdroid.GpuInfo.query().isWeakForNativeEngine() ? GFX_MINIMAL : GFX_LOW;
     }
 
     public void setGraphicsPending(int preset) {
@@ -257,7 +259,8 @@ public class InstanceSettings {
     /**
      * Whether the last profile pressed was Minimal. Unlike the profile itself (written into the game
      * once) this lasts: the native engine then also runs with textures 4x smaller and without realtime
-     * shadows, on every launch, until another profile is pressed. Changes made in game keep it.
+     * shadows, on every launch, until another profile is pressed or the player changes graphics in
+     * game (NativeEngine.applyGameSettings): then the player's own settings are in charge.
      */
     public boolean isGraphicsMinimal() {
         return p.getBoolean(pfx + "gfx_minimal", false);

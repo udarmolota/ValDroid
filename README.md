@@ -83,6 +83,10 @@ and shares their approach.
 
 A few honest notes so expectations land right:
 
+- **This is a launcher, not a port.** ValDroid runs the PC version of Valheim on a phone; the game
+  itself was never made or optimised for mobile, and there is only so much a launcher can change.
+  Don't expect a steady 60 FPS: the **economy (~30)** frame-rate mode gives the smoothest play.
+  Content mods with many models and textures (armor, weapons, creatures) also take a lot of memory.
 - **Online works through crossplay** on the native engine. Steam-only servers can't be reached, and
   hosting a dedicated server from the phone isn't supported.
 - **Mods are experimental.** BepInEx is built in and many mods work, but not all of them. On the native
