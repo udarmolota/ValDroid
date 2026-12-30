@@ -6,6 +6,7 @@ package com.valdroid.input;
  * codes: buttons via {@link #button}, axes via {@link #axis}, then {@link #sync} to deliver the
  * batch as one report.
  */
+import com.valdroid.controls.GyroAim;
 import com.valdroid.controls.InputSink;
 
 public final class VirtualGamepad {
@@ -54,11 +55,19 @@ public final class VirtualGamepad {
     /** Stick axis from a -1..1 float. */
     public static void stick(int code, float v) {
         if (v > 1f) v = 1f; else if (v < -1f) v = -1f;
+        int axis = code == ABS_X ? 0 : code == ABS_Y ? 1 : code == ABS_RX ? 2 : code == ABS_RY ? 3 : -1;
         if (InputSink.hasBackend()) {
-            int axis = code == ABS_X ? 0 : code == ABS_Y ? 1 : code == ABS_RX ? 2 : code == ABS_RY ? 3 : -1;
             if (axis >= 0) InputSink.sendJoystickAxis(axis, v);
             return;
         }
+        // The gyroscope's turn (GyroAim) on the right stick; the native engine adds it in InputSink.
+        if (axis >= 0) v = GyroAim.get().axis(axis, v);
+        nativeAxis(code, Math.round(v * STICK_MAX));
+    }
+
+    /** Stick axis already through GyroAim: the gyroscope's own updates. */
+    public static void stickRaw(int code, float v) {
+        if (v > 1f) v = 1f; else if (v < -1f) v = -1f;
         nativeAxis(code, Math.round(v * STICK_MAX));
     }
 
@@ -70,6 +79,7 @@ public final class VirtualGamepad {
             else if (code == ABS_RZ) InputSink.sendJoystickAxis(5, v);
             return;
         }
+        if (code == ABS_RZ) GyroAim.get().axis(5, v);   // the right trigger is Attack: aiming
         nativeAxis(code, Math.round(v * TRIGGER_MAX));
     }
 

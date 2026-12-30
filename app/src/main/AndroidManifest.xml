@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Thunderstore catalog: ask before the first ~15 MB download when not on Wi-Fi -->
@@ -35,6 +36,8 @@
          what makes the in-app download survive on those devices. -->
     <application
         android:name=".ValDroidApplication"
+        android:appComponentFactory="com.valdroid.PlayerKitComponentFactory"
+        tools:replace="android:appComponentFactory"
         android:appCategory="game"
         android:largeHeap="true"
         android:extractNativeLibs="true"

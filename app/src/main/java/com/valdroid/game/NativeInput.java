@@ -10,7 +10,15 @@ import com.valdroid.controls.InputSink;
  */
 public final class NativeInput implements InputSink.Backend {
     static {
-        System.loadLibrary("il2cpp"); // already loaded by the player; this binds the JNI methods
+        // NativeUnityActivity has registered the methods on this class with the il2mono the player runs
+        // (nativeBindInput): loading the library from here would bind to a second copy when the player
+        // comes from a kit, in another class loader's namespace. Only if that did not happen, bind here:
+        // the APK's own player, where both loaders are the same.
+        try {
+            nativeGetFrameCount();
+        } catch (UnsatisfiedLinkError notBound) {
+            System.loadLibrary("il2cpp");
+        }
     }
 
     private static native void nativeSetPad(int buttons, float lx, float ly, float rx, float ry, float lt, float rt);
@@ -86,6 +94,12 @@ public final class NativeInput implements InputSink.Backend {
     @Override public int mouseLocked() {
         int s = nativeGetCursorState();
         return s < 0 ? -1 : (s & 1);
+    }
+
+    /** 1 while one of the game's text fields takes typing, 0 when none does, -1 before the game reports. */
+    public static int textFieldState() {
+        int s = nativeGetCursorState();
+        return s < 0 ? -1 : ((s & 4) != 0 ? 1 : 0);
     }
 
     @Override public int cursorHidden() {

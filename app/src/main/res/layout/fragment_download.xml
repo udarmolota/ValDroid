@@ -75,18 +75,6 @@
             <com.google.android.material.textfield.TextInputLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:hint="@string/download_instance_hint"
-                android:layout_marginBottom="12dp">
-                <com.google.android.material.textfield.TextInputEditText
-                    android:id="@+id/et_dl_instance"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:inputType="text" />
-            </com.google.android.material.textfield.TextInputLayout>
-
-            <com.google.android.material.textfield.TextInputLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
                 android:hint="@string/download_manifest_hint"
                 android:layout_marginBottom="16dp">
                 <com.google.android.material.textfield.TextInputEditText
@@ -195,6 +183,16 @@
             android:layout_marginTop="8dp"
             android:visibility="gone"
             android:text="@string/download_cancel" />
+
+        <!-- An instance from a Valheim archive in Downloads/ValDroid: the one just downloaded, or any
+             there before (shown whenever there is one, also after a restart). -->
+        <Button
+            android:id="@+id/btn_dl_create_instance"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:visibility="gone"
+            android:text="@string/download_create_instance" />
 
         <!-- ===== MODS — Part B: browser/ggntw fallback (placed BELOW the steam download + its log) ===== -->
         <LinearLayout

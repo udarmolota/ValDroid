@@ -311,11 +311,12 @@ public class LauncherFragment extends Fragment {
         };
     }
 
-    /** The Game tab with this instance's name: downloading again under the same name resumes. */
+    /**
+     * A download ValDroid 0.2.2 or older stopped in an instance: the download screen, where Download
+     * continues it (SteamDownloadSpike takes the instance over as the build's download folder).
+     */
     private void resumeDownload(GameInstance gi) {
-        Bundle b = new Bundle();
-        b.putString(DownloadFragment.ARG_INSTANCE, gi.getName());
-        Navigation.findNavController(requireView()).navigate(R.id.action_download_game, b);
+        Navigation.findNavController(requireView()).navigate(R.id.action_download_game);
     }
 
     /** ⋮ button → a small menu: Manage storage / Delete instance. Settings now opens directly from
@@ -458,9 +459,10 @@ public class LauncherFragment extends Fragment {
     }
 
     /**
-     * The game's Unity is not this APK's player: an older game needs ValDroid Legacy, a newer one the
-     * main ValDroid (or a later version of it). Offers the box64 + native Mono engine, which runs any
-     * version; switching it is the player's tap, asked here.
+     * The game's Unity is neither this APK's player nor one of its player kits: a game older or newer
+     * than any player the APK carries (a local Legacy build points a newer game to the main ValDroid).
+     * Offers the box64 + native Mono engine, which runs any version; switching it is the player's tap,
+     * asked here.
      */
     private void showUnityMismatch(GameInstance gi, String gameUnity) {
         int cmp = com.valdroid.game.GameUnityVersion.compareToPlayer(gameUnity);
@@ -506,7 +508,9 @@ public class LauncherFragment extends Fragment {
             String gameUnity = com.valdroid.game.GameUnityVersion.of(new java.io.File(gi.getGamePath()));
             com.valdroid.LauncherLog.line("game Unity " + gameUnity + ", native engine player "
                     + com.valdroid.BuildConfig.UNITY_PLAYER);
-            if (gameUnity != null && !com.valdroid.game.GameUnityVersion.matchesPlayer(gameUnity)) {
+            // A player kit in the APK for the game's Unity (game.PlayerKits) runs it as well.
+            if (gameUnity != null && !com.valdroid.game.GameUnityVersion.matchesPlayer(gameUnity)
+                    && com.valdroid.game.PlayerKits.kitFor(requireContext(), gameUnity) == null) {
                 showUnityMismatch(gi, gameUnity);
                 return;
             }

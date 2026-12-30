@@ -11,11 +11,25 @@ public class ControlElementDescription {
     public enum Icon {
         NO_ICON(R.drawable.ic_void),
         GAMEPAD_BACK_ICON(R.drawable.mt_icon_stack),
-        GAMEPAD_START_ICON(R.drawable.mt_icon_menu);
+        GAMEPAD_START_ICON(R.drawable.mt_icon_menu),
+        // Appended last: layouts store the name. The default layouts' V (hide the controls) and KB
+        // (keyboard) buttons carry them; the pictures are the Viking pack's (control_icon_packs).
+        EYE_ICON(R.drawable.viking_icon_toggle_controls, true),
+        KEYBOARD_ICON(R.drawable.viking_icon_keyboard, true);
         public final int resId;
+        /**
+         * A pack picture drawn edge to edge, not a glyph with margins of its own: it gets the larger
+         * area of a custom image, so it is as big as the same picture put on with its pack.
+         */
+        public final boolean picture;
 
         Icon(int resId) {
+            this(resId, false);
+        }
+
+        Icon(int resId, boolean picture) {
             this.resId = resId;
+            this.picture = picture;
         }
     }
 

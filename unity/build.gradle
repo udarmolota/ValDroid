@@ -58,6 +58,10 @@ android {
         current {
             jniLibs.srcDirs += ['prepared/jniLibs']
             assets.srcDirs += ['prepared/assets']
+            // Player kits (proof of concept, 2026-12-29): other Unity players carried besides this one,
+            // in assets/unity_kits/<version>/ (tools/unity-native/build_player_kit.sh, out-root
+            // prepared-kits/unity_kits). Absent folder = no kits, as before.
+            if (file('prepared-kits').exists()) assets.srcDirs += ['prepared-kits']
         }
         legacy {
             jniLibs.srcDirs += ['prepared-legacy/jniLibs']

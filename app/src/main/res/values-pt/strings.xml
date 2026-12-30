@@ -77,6 +77,11 @@ Na nuvem: %2$s
     <string name="reverse_landscape_hint">Inverte o jogo para o outro modo paisagem; continua fixo, sem rotação livre. Ative se o seu controle ou suporte segura o celular de cabeça para baixo.</string>
     <string name="keep_running_bg_label">Continuar rodando em segundo plano</string>
     <string name="keep_running_bg_hint">Desativado: o jogo pausa (imagem, som e mundo) enquanto o ValDroid não está na tela — tela desligada, Início, outro app — e continua quando você volta. Ative só se você hospeda um mundo para amigos.</string>
+    <string name="gyro_aim_label">Mira com giroscópio</string>
+    <string name="gyro_aim_hint">Enquanto Atacar está pressionado (puxando o arco), girar ou inclinar o celular gira a câmera. Só no mundo, não nos menus.</string>
+    <string name="gyro_sensitivity">Sensibilidade do giroscópio: %1$.1f</string>
+    <string name="gyro_invert_x">Giroscópio: esquerda e direita ao contrário</string>
+    <string name="gyro_invert_y">Giroscópio: cima e baixo ao contrário</string>
     <string name="keep_running_notice">O Valheim continua rodando em segundo plano</string>
     <string name="nav_multiplayer">Online e conquistas</string>
     <string name="crossplay_label">Crossplay (login na Steam ao iniciar)</string>
@@ -116,7 +121,7 @@ Na nuvem: %2$s
     <string name="engine_label">Motor</string>
     <string name="engine_box64_mono">box64 + Mono nativo</string>
     <string name="engine_box64_mono_hint">O motor é emulado; o código do próprio jogo roda de forma nativa. Mais rápido; os mods funcionam.</string>
-    <string name="engine_native">Motor nativo (experimental)</string>
+    <string name="engine_native">Motor nativo</string>
     <string name="engine_native_hint">O próprio motor Android da Unity, sem emulação. O mais rápido. Só Vulkan; mods com bibliotecas x86 não serão carregados.</string>
     <string name="engine_weak_gpu_note">Com a GPU deste telefone o motor nativo precisa do perfil Mínima: toque em Aplicar ao lado de Mínima no cartão Gráficos.</string>
     <string name="vk_compat_label">Compatibilidade Vulkan</string>
@@ -233,7 +238,6 @@ Na nuvem: %2$s
 
     <!-- Download screen -->
     <string name="download_game_title">Baixar Valheim da Steam</string>
-    <string name="download_instance_hint">Nome da instância (ex.: Valheim)</string>
     <string name="download_user_hint">Usuário Steam</string>
     <string name="download_pass_hint">Senha da Steam</string>
     <string name="download_login_note">Requer o Steam Guard no app Steam Mobile: aprove lá o primeiro login. Códigos por e-mail não são suportados. Se você optar por lembrar o login, o ValDroid guarda uma sessão criptografada para downloads e a Steam Cloud. Sua senha não é guardada.</string>
@@ -265,6 +269,13 @@ Na nuvem: %2$s
     <string name="download_mods_browser_start">Obter link de download (navegador)</string>
     <string name="download_cancel">Cancelar o download</string>
     <string name="download_cancel_confirm">Cancelar o download em andamento?</string>
+    <string name="download_create_instance">Criar instância</string>
+    <string name="download_pick_archive">Criar uma instância a partir de</string>
+    <string name="download_archive_item">%1$s (%2$d MB)</string>
+    <string name="download_storage_title">É preciso acesso ao armazenamento</string>
+    <string name="download_storage_grant">Permitir</string>
+    <string name="download_storage_game">O jogo é salvo como um arquivo em Downloads/ValDroid, e o ValDroid procura ali uma versão que você já tenha, para nunca baixá-la duas vezes. Conceda ao ValDroid \"Acesso a todos os arquivos\" e toque em Baixar de novo.</string>
+    <string name="download_storage_mods">Os mods são salvos como zips na pasta pública Downloads para você ver, compartilhar e reutilizar. Conceda ao ValDroid \"Acesso a todos os arquivos\" e toque em Baixar de novo.</string>
     <string name="gl4es_label">GL4ES (compatível, GPUs antigas)</string>
     <string name="zink_zfa_label">Zink (Vulkan, só Snapdragon: mais lento, ajuda com texturas pretas)</string>
     <string name="mobileglues_label">MobileGlues (recomendado, mais FPS)</string>
@@ -337,8 +348,7 @@ Na nuvem: %2$s
     <string name="instance_incomplete">não terminado</string>
     <string name="instance_incomplete_hint">O download parou antes de terminar. Toque no botão de download à direita: ele continua de onde parou.</string>
     <string name="instance_resume_download">Retomar download</string>
-    <string name="download_resume_note">Continua o download interrompido de \"%1$s\"</string>
-    <string name="download_backup_note">Depois do download, o jogo é empacotado num arquivo de backup na pasta Downloads. Essa etapa acontece depois que a barra chega a 100%, leva alguns minutos para vários GB e precisa do app aberto — tenha paciência.</string>
+    <string name="download_backup_note">Depois do download, o jogo é empacotado num arquivo em Downloads/ValDroid, e Criar instância o instala. Essa etapa acontece depois que a barra chega a 100%, leva alguns minutos para vários GB e precisa do app aberto — tenha paciência. Uma versão cujo arquivo já está lá não é baixada de novo.</string>
     <string name="gfx_preset_apply">Aplicar</string>
     <string name="gfx_preset_pending">«%1$s» será aplicado na próxima inicialização</string>
     <string name="etc2_cache_header_collapsed">Cache de texturas comprimidas ▸</string>
@@ -454,7 +464,7 @@ Na nuvem: %2$s
     <string name="shader_cache_hint">Guarda os shaders compilados no telefone, então um inimigo ou efeito novo só engasga na primeira vez que você o vê, não em toda sessão. Funciona com o MobileGlues. Desative se algo aparecer errado. Em GPUs Mali vem desligado: lá ele pode deixar a água preta.</string>
     <string name="news_title">Notícias do Valheim</string>
     <string name="release_notes_title" translatable="false">Novidades da v%1$s</string>
-    <string name="release_notes_body" translatable="false"><b>– Dois APKs: ValDroid e ValDroid Legacy</b>\nO Valheim mais recente (1.0.32) precisa de um motor Unity mais novo. O APK principal roda ele; o ValDroid Legacy roda 1.0.21 e anteriores. Os dois podem ser instalados ao mesmo tempo, e antes de iniciar o ValDroid avisa se um jogo precisa do outro APK.\n\n<b>– Tempo de jogo na Steam</b>\nOnline → Tempo de jogo: enquanto o jogo está aberto você continua conectado à Steam e as horas contam.\n\n<b>– Login da Steam lembrado</b>\n\"Lembrar\" guarda no telefone uma sessão da Steam criptografada, nunca a senha. Serve para downloads, Steam Cloud, crossplay e tempo de jogo.\n\n<b>– Atualizações de mods</b>\nA tela Mods mostra quais mods instalados têm uma versão mais nova. Mods grandes instalam sem ficar sem memória.\n\n<b>– Olhar deslizando</b>\nNo layout de controle padrão, o analógico direito é um deslize: mova o dedo na metade direita da tela para girar a câmera. É uma opção do analógico no editor de controles.\n\n<b>– Estilo Console para os controles na tela</b>\nBotões redondos e cores de controle por padrão. Novo nas configurações da instância: brilho ao tocar um botão.\n\n<b>– Um download parado continua</b>\nO cartão da instância mostra um botão de download, e o download continua de onde parou.</string>
+    <string name="release_notes_body" translatable="false"><b>– Um APK para todas as versões do Valheim.</b> 1.0.32 e as anteriores, o ValDroid Legacy não é mais necessário.\n<b>– PowerVR:</b> o Valheim não fecha mais no motor nativo.\n<b>– Mods ocupam menos memória.</b>\n<b>– Menos trabalho para a GPU:</b> os quadros já chegam girados para a tela.\n<b>– Gráficos «Mínima»:</b> o mundo por perto não fica mais vazio.\n<b>– Mira com giroscópio</b> ao puxar o arco.\n<b>– O teclado abre</b> ao tocar num campo de texto.\n<b>– Downloads não se repetem:</b> o jogo fica em Downloads/ValDroid.\n<b>– Ícones novos e estilo console</b> para teclado e mouse.</string>
     <!-- Thunderstore screen (ThunderstoreFragment) -->
     <string name="ts_menu">Mods do Thunderstore</string>
     <string name="ts_open_a_mod">Toque em ↓ num mod para colocá-lo na fila, ou no mod para ver a página dele.</string>
@@ -549,7 +559,7 @@ Na nuvem: %2$s
     <string name="mods_update_download">Atualizar</string>
     <string name="mods_update_use_saved">Usar o salvo</string>
     <string name="unity_mismatch_title">Sua versão do Valheim não é compatível aqui</string>
-    <string name="unity_mismatch_older">Os desenvolvedores do Valheim atualizaram o jogo, e a sua cópia é uma versão antiga. Para jogá-la, ative a emulação (o motor box64 + native Mono) ou instale o ValDroid Legacy para versões antigas pela nossa página no GitHub.</string>
+    <string name="unity_mismatch_older">A sua cópia do Valheim é uma versão mais antiga do que o ValDroid roda. Para jogá-la, ative a emulação (o motor box64 + native Mono) ou baixe o jogo de novo com "Última versão compatível com o ValDroid" marcada.</string>
     <string name="unity_mismatch_newer_legacy">A sua cópia do Valheim é mais nova do que o ValDroid Legacy roda. Para jogá-la, instale o ValDroid principal pela nossa página no GitHub ou ative a emulação (o motor box64 + native Mono).</string>
     <string name="unity_mismatch_unsupported">A sua cópia do Valheim é mais nova do que o ValDroid roda ainda. Para jogá-la, ative a emulação (o motor box64 + native Mono) ou baixe o jogo de novo com "Última versão compatível com o ValDroid" marcada.</string>
     <string name="unity_mismatch_use_box64">Ativar emulação</string>

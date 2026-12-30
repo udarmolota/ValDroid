@@ -100,8 +100,16 @@ public final class NativeEngine {
         if (!workDir.isDirectory() && !workDir.mkdirs()) throw new IOException("cannot create " + workDir);
 
         long apkStamp = apkStamp(context);
-        File overrides = extractManagedOverrides(context, apkStamp);
-        File archive = buildDataArchive(context, dataDir, workDir, apkStamp);
+        // A game made with another Unity than this APK's player runs on a player kit the APK carries
+        // (PlayerKits): the kit's player files and engine assemblies replace the APK's own.
+        String gameUnity = GameUnityVersion.of(gameDir);
+        String kit = gameUnity != null && !GameUnityVersion.matchesPlayer(gameUnity)
+                ? PlayerKits.kitFor(context, gameUnity) : null;
+        File kitDir = kit != null ? PlayerKits.extract(context, kit, apkStamp) : null;
+        if (kit != null) com.valdroid.LauncherLog.line("native engine: player kit " + kit + " for game Unity " + gameUnity);
+        File overrides = kitDir != null ? new File(kitDir, "Managed") : extractManagedOverrides(context, apkStamp);
+        boolean preTransform = !userFlag(instance.settings(), NO_PRETRANSFORM);
+        File archive = buildDataArchive(context, dataDir, workDir, apkStamp, kitDir, preTransform);
         boolean crossplay = steam != null && steam.ticketFile != null;
         File etc = prepareMonoConfig(dataDir, workDir, crossplay);
 
@@ -131,6 +139,7 @@ public final class NativeEngine {
         Intent intent = new Intent();
         intent.setClassName(context.getPackageName(), ACTIVITY);
         intent.putExtra(EXTRA_DATA_ARCHIVE, archive.getAbsolutePath());
+        if (kitDir != null) intent.putExtra(PlayerKits.EXTRA_KIT, kitDir.getAbsolutePath());
         intent.putExtra(EXTRA_ENV, env.toArray(new String[0]));
         intent.putExtra(EXTRA_OVERLAY, com.valdroid.NativeGameOverlay.class.getName());
         intent.putExtra(EXTRA_INSTANCE, instance.getName());
@@ -293,6 +302,18 @@ public final class NativeEngine {
         }
     }
 
+    /** VALDROID_NO_PRETRANSFORM=1: the game's own PlayerSettings, no pre-rotated frames (PreTransform). */
+    private static final String NO_PRETRANSFORM = "VALDROID_NO_PRETRANSFORM";
+
+    /** Whether the instance's own environment variables set NAME=1. */
+    private static boolean userFlag(com.valdroid.InstanceSettings is, String name) {
+        String raw = is.getEnvVars();
+        if (raw == null) return false;
+        for (String token : raw.trim().split("\\s+"))
+            if (token.equals(name + "=1")) return true;
+        return false;
+    }
+
     private static final String VULKAN_DRIVER = "VALDROID_VULKAN_DRIVER";
     private static final String NO_SECONDARY = "VALDROID_NO_SECONDARY_CMDBUFFERS";
 
@@ -379,12 +400,15 @@ public final class NativeEngine {
                 || relative.endsWith(".png");
     }
 
-    private static File buildDataArchive(Context context, File dataDir, File workDir, long apkStamp) throws IOException {
+    /** kitDir: a player kit's folder, whose bin/Data replaces the APK's player files; null = the APK's. */
+    private static File buildDataArchive(Context context, File dataDir, File workDir, long apkStamp, File kitDir,
+                                         boolean preTransform) throws IOException {
         File archive = new File(workDir, "data.zip");
         File stampFile = new File(workDir, "data.zip.stamp");
         List<String> gameFiles = new ArrayList<>();
         listFiles(dataDir, "", gameFiles);
-        long stamp = apkStamp;
+        long stamp = apkStamp * 31 + (kitDir != null ? kitDir.getName().hashCode() : 0);
+        stamp = stamp * 31 + (preTransform ? 1 : 2);
         for (String rel : gameFiles) {
             if (isExcluded(rel)) continue;
             File f = new File(dataDir, rel);
@@ -396,13 +420,19 @@ public final class NativeEngine {
         AssetManager assets = context.getAssets();
         try (ZipOutputStream zip = new ZipOutputStream(new FileOutputStream(tmp))) {
             List<String> playerFiles = new ArrayList<>();
-            listAssets(assets, PLAYER_ASSETS, "", playerFiles);
-            for (String rel : playerFiles) {
-                byte[] bytes;
-                try (InputStream in = assets.open(PLAYER_ASSETS + "/" + rel)) {
-                    bytes = readAll(in);
+            if (kitDir != null) {
+                File kitData = new File(kitDir, PLAYER_ASSETS);
+                listFiles(kitData, "", playerFiles);
+                for (String rel : playerFiles) putStoredFile(zip, "assets/bin/Data/" + rel, new File(kitData, rel));
+            } else {
+                listAssets(assets, PLAYER_ASSETS, "", playerFiles);
+                for (String rel : playerFiles) {
+                    byte[] bytes;
+                    try (InputStream in = assets.open(PLAYER_ASSETS + "/" + rel)) {
+                        bytes = readAll(in);
+                    }
+                    putStored(zip, "assets/bin/Data/" + rel, bytes);
                 }
-                putStored(zip, "assets/bin/Data/" + rel, bytes);
             }
             for (String rel : gameFiles) {
                 if (isExcluded(rel)) continue;
@@ -411,6 +441,17 @@ public final class NativeEngine {
                     putStored(zip, "assets/bin/Data/" + rel, addBridgeAssembly(readFile(f)));
                 } else if (rel.equals("RuntimeInitializeOnLoads.json")) {
                     putStored(zip, "assets/bin/Data/" + rel, addBridgeInitializer(readFile(f)));
+                } else if (rel.equals("globalgamemanagers")) {
+                    byte[] bytes = readFile(f);
+                    retarget(bytes, bytes.length);
+                    if (preTransform) {
+                        int flag = PreTransform.enable(bytes);
+                        Log.i(TAG, flag >= 0 ? "vulkan pre-transform on (globalgamemanagers +0x" + Integer.toHexString(flag) + ")"
+                                : "vulkan pre-transform: PlayerSettings layout not recognized, left as is");
+                    } else {
+                        Log.i(TAG, "vulkan pre-transform left as the game has it (" + NO_PRETRANSFORM + "=1)");
+                    }
+                    putStored(zip, "assets/bin/Data/" + rel, bytes);
                 } else {
                     putStoredFile(zip, "assets/bin/Data/" + rel, f);
                 }
@@ -490,14 +531,7 @@ public final class NativeEngine {
         try (InputStream in = new FileInputStream(file)) {
             headLen = Math.max(0, in.read(head));
         }
-        int targetOff = targetPlatformOffset(head, headLen);
-        if (targetOff >= 0) {
-            boolean le = head[16] == 0;
-            head[targetOff] = (byte) (le ? TARGET_ANDROID : 0);
-            head[targetOff + 1] = 0;
-            head[targetOff + 2] = 0;
-            head[targetOff + 3] = (byte) (le ? 0 : TARGET_ANDROID);
-        }
+        retarget(head, headLen);
         // STORED needs size and CRC before the data: one pass to checksum, one to write.
         CRC32 crc = new CRC32();
         byte[] buf = new byte[1 << 16];
@@ -526,6 +560,17 @@ public final class NativeEngine {
             }
         }
         zip.closeEntry();
+    }
+
+    // Sets a Linux-tagged serialized file's target to Android, given its first bytes; others are left alone.
+    private static void retarget(byte[] head, int headLen) {
+        int targetOff = targetPlatformOffset(head, headLen);
+        if (targetOff < 0) return;
+        boolean le = head[16] == 0;
+        head[targetOff] = (byte) (le ? TARGET_ANDROID : 0);
+        head[targetOff + 1] = 0;
+        head[targetOff + 2] = 0;
+        head[targetOff + 3] = (byte) (le ? 0 : TARGET_ANDROID);
     }
 
     private static void patchHead(byte[] buf, int n, long pos, byte[] head, int headLen) {

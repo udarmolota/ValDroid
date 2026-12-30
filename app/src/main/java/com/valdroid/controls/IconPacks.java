@@ -151,6 +151,41 @@ public final class IconPacks {
     }
 
     /**
+     * A layout names a pack icon by its copy in the layout's icons folder (pack_<pack id>_<icon>.png).
+     * When that copy is missing and the pack is built in, it is written again from the APK: the bundled
+     * default layouts carry pack icons this way, before an instance has an icons folder at all.
+     * Returns whether the file is there now.
+     */
+    public static boolean restoreBuiltIn(@NonNull Context context, @NonNull String fileName, @NonNull File dir) {
+        if (!fileName.startsWith("pack_") || !fileName.endsWith(".png")) return false;
+        String rest = fileName.substring(5, fileName.length() - 4);
+        String[] ids;
+        try {
+            ids = context.getAssets().list(ASSET_DIR);
+        } catch (IOException e) {
+            return false;
+        }
+        if (ids == null) return false;
+        for (String id : ids) {
+            if (!rest.startsWith(id + "_")) continue;
+            byte[] png;
+            try (InputStream in = context.getAssets().open(ASSET_DIR + "/" + id + "/" + rest.substring(id.length() + 1) + ".png")) {
+                png = readAll(in);
+            } catch (IOException e) {
+                continue;   // another pack whose id starts the same way
+            }
+            if (!dir.isDirectory() && !dir.mkdirs()) return false;
+            try (FileOutputStream out = new FileOutputStream(new File(dir, fileName))) {
+                out.write(png);
+                return true;
+            } catch (IOException e) {
+                return false;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Imports a pack zip: every PNG (scaled down to 256 px, transparent borders trimmed, as a single
      * imported icon is) and pack.json. Its id comes from the zip's file name. Runs on the caller's
      * thread. Returns the pack.

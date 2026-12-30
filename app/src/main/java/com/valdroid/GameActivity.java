@@ -731,6 +731,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
             perfHandler.post(fpsTick);                  // first sample only primes the deltas
         }
         if (gamepad != null) gamepad.start();         // resume the gamepad analog frame loop
+        com.valdroid.controls.GyroAim.get().start(this, instanceName);
         // Auto-hide the on-screen controls while a physical gamepad is connected (like Zomdroid).
         inputManager = (android.hardware.input.InputManager) getSystemService(INPUT_SERVICE);
         if (inputManager != null) inputManager.registerInputDeviceListener(deviceListener, null);
@@ -814,6 +815,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
         if (surfaceView != null && surfaceView.hasPointerCapture()) surfaceView.releasePointerCapture();
         if (perfHandler != null) perfHandler.removeCallbacks(fpsTick);
         if (gamepad != null) gamepad.stop();          // stop the loop, release held gamepad inputs
+        com.valdroid.controls.GyroAim.get().stop();
         if (inputManager != null) inputManager.unregisterInputDeviceListener(deviceListener);
         releasePan();                                 // release held camera-pan arrows
         if (controls != null) controls.resetAll();   // release any held buttons/keys

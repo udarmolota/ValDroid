@@ -899,6 +899,8 @@ public class ButtonControlElement extends AbstractControlElement {
             }
             File dir = parentView.getControlsIconsDir();
             File f = (dir != null) ? new File(dir, fileName) : null;
+            // A built-in pack's icon named by a bundled default layout: copied in on first use.
+            if (f != null && !f.isFile()) IconPacks.restoreBuiltIn(parentView.getContext(), fileName, dir);
             Bitmap bmp = (f != null && f.isFile()) ? BitmapFactory.decodeFile(f.getAbsolutePath()) : null;
             if (bmp == null) {
                 this.iconFile = null;
@@ -1018,10 +1020,11 @@ public class ButtonControlElement extends AbstractControlElement {
             return bounds;
         }
 
-        // Content area for the icon. Custom images get a larger area so they nearly fill the
-        // button (built-in icons keep the smaller, padded area that suits their internal margins).
+        // Content area for the icon. Custom images, and the built-in icons that are pack pictures,
+        // get a larger area so they nearly fill the button (the other built-in icons keep the
+        // smaller, padded area that suits their internal margins).
         private RectF getIconContentBounds() {
-            if (this.iconFile == null) {
+            if (this.iconFile == null && (this.icon == null || !this.icon.picture)) {
                 return getContentBounds();
             }
             // Shape-aware icon box — fix suggested by user Willing-Run-8987: a rectangle can hold

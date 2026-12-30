@@ -304,6 +304,14 @@ public class NewInstanceFragment extends Fragment {
         final android.content.Context appCtx = requireContext().getApplicationContext();
         final String[] extras = extraInstallers.toArray(new String[0]);
         final Uri zipUri = selectedZipUri;
+        // An archive handed over by path (the Steam or GOG download in Downloads/ValDroid) is read
+        // where it is: copying several GB into the cache first would only cost time and room.
+        // InstallerService deletes only its own cache copy, never this file.
+        if ("file".equals(zipUri.getScheme()) && zipUri.getPath() != null) {
+            showProgress(InstallerService.PHASE_EXTRACT, R.string.install_phase_extract, 0, -1);
+            InstallerService.startInstallInstance(appCtx, zipUri.getPath(), instanceName, extras);
+            return;
+        }
         showProgress(PHASE_COPY, R.string.install_phase_copy, 0, -1);   // up at once, size follows
         new Thread(() -> {
             try {

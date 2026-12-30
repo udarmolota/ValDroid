@@ -158,9 +158,10 @@ typedef struct
     _Atomic uint32_t frames;        // rendered frames
     _Atomic int32_t cursor_locked;  // Cursor.lockState != None; -1 until the first frame
     _Atomic int32_t cursor_visible; // Cursor.visible
+    _Atomic int32_t text_field;     // one of the game's text fields takes typing (TextFieldFocus.cs)
 } ValDroidGameState;
 
-static ValDroidGameState g_game = { 0, -1, 1 };
+static ValDroidGameState g_game = { 0, -1, 1, 0 };
 
 static void* game_get_state_pointer(void)
 {
@@ -241,12 +242,39 @@ IL2MONO_API jlong JNICALL Java_com_valdroid_game_NativeInput_nativeGetFrameCount
     return (jlong)atomic_load_explicit(&g_game.frames, memory_order_relaxed);
 }
 
-// -1 = the game has not reported yet; else bit 0 = cursor locked, bit 1 = cursor visible.
+// -1 = the game has not reported yet; else bit 0 = cursor locked, bit 1 = cursor visible, bit 2 = a
+// text field takes typing.
 IL2MONO_API jint JNICALL Java_com_valdroid_game_NativeInput_nativeGetCursorState(JNIEnv* env, jclass cls)
 {
     int32_t locked = atomic_load_explicit(&g_game.cursor_locked, memory_order_relaxed);
     if (locked < 0)
         return -1;
     int32_t visible = atomic_load_explicit(&g_game.cursor_visible, memory_order_relaxed);
-    return (locked ? 1 : 0) | (visible ? 2 : 0);
+    int32_t text = atomic_load_explicit(&g_game.text_field, memory_order_relaxed);
+    return (locked ? 1 : 0) | (visible ? 2 : 0) | (text ? 4 : 0);
+}
+
+// The activity binds the launcher's NativeInput to THIS library. With a player kit (the app's
+// PlayerKitComponentFactory) the player and this library live in the kit class loader's linker
+// namespace, while NativeInput belongs to the APK's loader: its own System.loadLibrary("il2cpp") would
+// load a second copy of il2mono there, whose input never reaches the game. Registering the methods from
+// here points them at the copy the player runs.
+IL2MONO_API jboolean JNICALL Java_com_valdroid_nativeunity_NativeUnityActivity_nativeBindInput(
+    JNIEnv* env, jclass cls, jclass target)
+{
+    static const JNINativeMethod methods[] = {
+        { "nativeSetPad", "(IFFFFFF)V", (void*)Java_com_valdroid_game_NativeInput_nativeSetPad },
+        { "nativeKey", "(IZ)V", (void*)Java_com_valdroid_game_NativeInput_nativeKey },
+        { "nativeMouseButton", "(IZ)V", (void*)Java_com_valdroid_game_NativeInput_nativeMouseButton },
+        { "nativeMousePosition", "(FF)V", (void*)Java_com_valdroid_game_NativeInput_nativeMousePosition },
+        { "nativeMouseDelta", "(FF)V", (void*)Java_com_valdroid_game_NativeInput_nativeMouseDelta },
+        { "nativeMouseScroll", "(F)V", (void*)Java_com_valdroid_game_NativeInput_nativeMouseScroll },
+        { "nativeGetFrameCount", "()J", (void*)Java_com_valdroid_game_NativeInput_nativeGetFrameCount },
+        { "nativeGetCursorState", "()I", (void*)Java_com_valdroid_game_NativeInput_nativeGetCursorState },
+    };
+    if ((*env)->RegisterNatives(env, target, methods, sizeof(methods) / sizeof(methods[0])) != 0) {
+        (*env)->ExceptionClear(env);
+        return JNI_FALSE;
+    }
+    return JNI_TRUE;
 }

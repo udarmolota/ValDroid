@@ -37,7 +37,6 @@ import in.dragonbra.javasteam.steam.steamclient.callbacks.DisconnectedCallback;
 import in.dragonbra.javasteam.util.log.DefaultLogListener;
 import in.dragonbra.javasteam.util.log.LogManager;
 
-import com.valdroid.game.GameDescriptor;
 import com.valdroid.game.GameInstance;
 import com.valdroid.game.GameInstanceManager;
 
@@ -135,8 +134,10 @@ public class SteamDownloadSpike implements Runnable, IDownloadListener, Cancella
     private static final int MAX_CHUNK_TRIES = 30;
 
     private final SteamLogin login;
-    private final String instanceName;   // GAME mode: download lands in instances/<name>
-    private final String installDir;      // GAME mode: ABSOLUTE path = AppStorage.getInstanceDir(name)
+    /** GAME mode: where this build is downloaded, files/game_download/&lt;tag&gt; (set once the build is known). */
+    private File stagingDir;
+    /** GAME mode: the finished archive in Downloads/ValDroid, made now or found already there. */
+    private volatile File resultZip;
     private final boolean manifestOnly;
     private final long manifestId;        // 0 = default to the recommended 1.5 build; >0 = pin this build
     private final List<Long> workshopIds; // MODS mode (non-null) → download these Workshop items (logged-in)
@@ -162,25 +163,22 @@ public class SteamDownloadSpike implements Runnable, IDownloadListener, Cancella
     private int downloadAttempts;
     private int authAttempts;                      // initial-sign-in attempts (drops during approval)
 
-    /** GAME mode: download Valheim into instances/&lt;name&gt; and make it launchable. */
-    public SteamDownloadSpike(SteamLogin login, String instanceName,
-                              boolean manifestOnly, long manifestId, Listener listener) {
+    /**
+     * GAME mode: download Valheim into an app-private folder of its own build, pack it into
+     * Downloads/ValDroid/Valheim_&lt;tag&gt;.zip and delete the folder again, as RimDroid does. No
+     * instance is made here: the download screen's "Create instance" installs one from the archive,
+     * as many times as wanted. A build whose archive is already there is not downloaded at all.
+     */
+    public SteamDownloadSpike(SteamLogin login, boolean manifestOnly, long manifestId, Listener listener) {
         this.login = login;
-        this.instanceName = instanceName;
-        // Download straight into the instance's game dir; once the game binary lands there,
-        // GameInstance.isInstalled() is true and it becomes launchable.
-        this.installDir = AppStorage.requireSingleton().getInstanceDir(instanceName).getAbsolutePath();
         this.manifestOnly = manifestOnly;
         this.manifestId = manifestId;
         this.workshopIds = null;
         this.listener = listener;
     }
 
-    /** One-off credentials for the hidden manifest diagnostic screen. */
-    public SteamDownloadSpike(String username, String password, String instanceName,
-                              boolean manifestOnly, long manifestId, Listener listener) {
-        this(SteamLogin.credentials(null, username, password, false), instanceName, manifestOnly, manifestId, listener);
-    }
+    /** GAME mode, after the end: the archive of the build, or null if there is none (failed, cancelled). */
+    public File resultZip() { return resultZip; }
 
     /** GAME mode: the build known to run on ValDroid rather than the newest Steam serves. */
     public SteamDownloadSpike knownGoodBuild(boolean knownGood) { this.knownGood = knownGood; return this; }
@@ -229,8 +227,6 @@ public class SteamDownloadSpike implements Runnable, IDownloadListener, Cancella
         this.login = SteamLogin.credentials(null, username, password, false);
         this.workshopIds = workshopIds;
         this.listener = listener;
-        this.instanceName = null;
-        this.installDir = null;
         this.manifestOnly = false;
         this.manifestId = 0L;
     }
@@ -293,6 +289,12 @@ public class SteamDownloadSpike implements Runnable, IDownloadListener, Cancella
                 manager.runWaitCallbacks(1000L);
             }
             Log.i(TAG, "Spike loop ended");
+            // A finished download is packed after the sign-in loop has stopped (minutes, no Steam
+            // needed); the worker reports that itself, so wait for it instead of calling it stopped.
+            Thread worker = workerThread;
+            if (worker != null && worker != Thread.currentThread() && downloadCompleted && !cancelled) {
+                try { worker.join(); } catch (InterruptedException ignored) { }
+            }
             // Safety net: never leave the UI stuck in "downloading" if the loop ended without a
             // terminal result (e.g. a disconnect path that set running=false but did not call done()).
             if (!doneEmitted) done("Stopped before finishing — please try again.");
@@ -507,31 +509,16 @@ public class SteamDownloadSpike implements Runnable, IDownloadListener, Cancella
         downloadInProgress = true;
         downloadAttempts++;
         lastError = null;
-        // RESUME-FRIENDLY: we deliberately do NOT wipe installDir/.DepotDownloader. DepotDownloader
-        // uses that cache + the partial files to skip already-downloaded chunks, so re-tapping
-        // "Download" for the SAME instance + manifest CONTINUES a half-finished download instead of
-        // restarting from zero — essential for big multi-GB downloads (start at home, finish later
-        // on another network). The earlier hard-crash was the orphaned SteamClient (fixed in run()'s
-        // finally), not this cache, so wiping here would only cost the user their progress.
-        // Mark the instance as "being downloaded" until finalizeInstance clears it, so the launcher
-        // does not offer a ▶ button on a copy that is still missing most of its assets.
-        try {
-            File marker = new File(installDir, GameInstance.DOWNLOAD_MARKER);
-            marker.getParentFile().mkdirs();
-            if (!marker.isFile()) new java.io.FileOutputStream(marker).close();
-        } catch (Throwable t) {
-            Log.w(TAG, "cannot write the download marker", t);
-        }
-        if (downloadAttempts == 1) {
-            File state = new File(installDir, ".DepotDownloader");
-            if (state.exists()) progress("Found partial download — resuming where it stopped…");
-        }
+        // RESUME-FRIENDLY: the build's download folder is never wiped. runPipeline keeps every file
+        // written in full before (its done list) and fetches only the rest, so tapping "Download"
+        // again CONTINUES a half-finished download — essential for multi-GB downloads (start at home,
+        // finish later on another network).
         // Manifest: an explicit user build wins, otherwise an empty list = the newest build of the
         // public branch. (RimDroid pinned a frozen 1.5 manifest here; Valheim just follows public.)
         List<Long> manifests = (manifestId > 0) ? List.of(manifestId) : List.of();
         String verLabel = (manifestId > 0) ? ("manifest " + manifestId) : "newest public build";
         progress((manifestOnly ? "[manifest-only] " : "")
-                + "[attempt " + downloadAttempts + "] " + verLabel + " → " + installDir);
+                + "[attempt " + downloadAttempts + "] " + verLabel);
         try {
             runPipeline();
         } catch (Throwable t) {
@@ -580,9 +567,25 @@ public class SteamDownloadSpike implements Runnable, IDownloadListener, Cancella
         byte[] depotKey = getDepotKey(apps, LINUX_DEPOT, APP_ID);
         if (depotKey == null) { done("No depot key — is Valheim owned on this account?"); running = false; return; }
 
-        File outDir = new File(installDir);
+        // The name of the build's archive is its key: Valheim_build<id>.zip (Valheim_manifest<id>.zip
+        // for a manifest typed by hand). One already in Downloads/ValDroid, packed in full, means
+        // there is nothing to download: say so, and the download screen offers it for an instance.
+        String tag = versionTag(gid);
+        File have = findCompleteBackup(tag, gid);
+        if (have != null) {
+            resultZip = have;
+            downloadCompleted = true;
+            done("This version is already downloaded: " + have.getName()
+                    + " in Downloads/ValDroid. Nothing was downloaded; tap Create instance to install it.");
+            running = false;
+            try { steamUser.logOff(); } catch (Throwable ignored) {}
+            return;
+        }
+        stagingDir = AppStorage.requireSingleton().getGameDownloadDir(tag);
+        adoptStoppedInstanceDownload(gid, stagingDir);
+        File outDir = stagingDir;
         if (!outDir.isDirectory() && !outDir.mkdirs()) {
-            done("Cannot create the instance folder: " + outDir);
+            done("Cannot create the download folder: " + outDir);
             running = false; return;
         }
 
@@ -649,6 +652,17 @@ public class SteamDownloadSpike implements Runnable, IDownloadListener, Cancella
         }
         if (!doneSet.isEmpty())
             progress("Resuming — " + (files.size() - pending.size()) + " files already downloaded.");
+        // The rest of the game and then its archive, about as big again, on the same storage. Short
+        // of that the download would stop at 100% for want of room to pack it.
+        long need = (totalBytes - doneBytes.get()) + totalBytes;
+        long free = outDir.getUsableSpace();
+        if (free < need) {
+            done("Not enough free space: the download and its archive need about " + gb(need)
+                    + " GB, the phone has " + gb(free) + " GB free.");
+            running = false;
+            try { steamUser.logOff(); } catch (Throwable ignored) {}
+            return;
+        }
         progress("Downloading " + pending.size() + " files with " + MAX_WORKERS + " workers…");
 
         final long fTotal = totalBytes;
@@ -720,10 +734,9 @@ public class SteamDownloadSpike implements Runnable, IDownloadListener, Cancella
         if (!running) { done("Download cancelled."); return; }
 
         downloadCompleted = true;
-        finalizeInstance();
-        done("Instance '" + instanceName + "' downloaded — ready to launch.");
         running = false;
         try { steamUser.logOff(); } catch (Throwable ignored) {}
+        packDownload(tag, gid);
     }
 
     /** The public branch's manifest for our Linux depot, from PICS; also records its build id. */
@@ -946,101 +959,112 @@ public class SteamDownloadSpike implements Runnable, IDownloadListener, Cancella
         return rel;
     }
 
-    /**
-     * Make the freshly-downloaded instance launchable: mark the binary executable, set it as the
-     * active instance, and refresh the instance list so the launcher picks it up. Mirrors the tail
-     * of InstallerService.installInstance (minus the zip-flatten, which depot layout doesn't need).
-     */
-    private void finalizeInstance() {
-        try {
-            File dir = new File(installDir);
-            //noinspection ResultOfMethodCallIgnored
-            new File(dir, GameInstance.DOWNLOAD_MARKER).delete();   // the copy is complete now
-            File bin = new File(dir, GameDescriptor.VALHEIM.executable());
-            if (bin.exists()) bin.setExecutable(true, false);
-            // Same setup the zip installer runs: Goldberg shim in place of Valve's libsteam_api,
-            // steam_settings for offline single player, and the auto-login pref off. Without it
-            // Valheim quits at startup.
-            String warning = ValheimInstanceSetup.apply(dir, this::progress);
-            if (warning != null) progress(warning);
-            // The install-time save fix (Assembly-CSharp bspatch) used to run here. Removed
-            // entirely 2026-08-28 — root-fixed in box64 (see InstallerService for the history).
-            LauncherPreferences.requireSingleton().setLastInstanceName(instanceName);
-            GameInstanceManager.requireSingleton().reload();
-            progress("Instance '" + instanceName + "' is now installed (" + APP_ID + ").");
-            backupInstanceZip(new File(installDir));
-        } catch (Throwable t) {
-            Log.e(TAG, "finalizeInstance failed", t);
-        }
-    }
-
-    /**
-     * Copy the freshly-installed instance into a version-tagged zip under /Download/ValDroid,
-     * same folder DLC/mod archives already land in. Purely a safety net for a botched or
-     * corrupted app-private install (uninstall/reinstall wipes files/instances/, but the public
-     * Downloads copy survives) — never fatal if it fails, and never blocks re-download: a fresh
-     * download's finalizeInstance() overwrites our own previous backup for that version.
-     *
-     * <p>A backup an earlier installation of ValDroid made cannot be overwritten: Android 11+ lets an
-     * app write only the files in Downloads it created itself (EACCES). That used to end in "Backup
-     * copy skipped: ... Permission denied" although the same version was already there (2026-11-21).
-     * Now a full-size copy of the same build is reported as present, and anything else we may not
-     * write (a smaller, probably unfinished file; an unknown version) gets a new name beside it.
-     */
-    private void backupInstanceZip(File instanceDir) {
-        try {
-            AppStorage storage = AppStorage.requireSingleton();
-            String versionTag = readVersionTag(instanceDir);
-            File zip = new File(storage.getDownloadsDir(), "Valheim_" + versionTag + ".zip");
-            if (zip.exists() && !zip.canWrite()) {
-                long game = sizeOf(instanceDir);
-                if (!"unknown".equals(versionTag) && game > 0 && zip.length() >= game / 2) {
-                    progress("Download finished. A backup copy of this version is already in the "
-                            + "Downloads folder: " + zip.getAbsolutePath() + " ("
-                            + (zip.length() / (1024 * 1024)) + " MB), made earlier.");
-                    return;
-                }
-                for (int n = 2; zip.exists(); n++)
-                    zip = new File(storage.getDownloadsDir(), "Valheim_" + versionTag + "_" + n + ".zip");
-            }
-            // Several GB of game go into one archive here. It is the slowest part of the whole
-            // install and it happens AFTER the progress bar has reached 100%, which is exactly where
-            // people think the app has hung and close it. Say what is happening, and how long.
-            progress("Download finished. Packing a backup copy (a few GB — this takes a few minutes; "
-                    + "keep the app open): " + zip.getAbsolutePath());
-            ZipUtil.zipDir(instanceDir, zip);
-            // Otherwise the file picker does not list it when the player adds an instance from it.
-            storage.publishToMediaIndex(zip, "application/zip");
-            progress("Backup saved: " + zip.getName() + " ("
-                    + (zip.length() / (1024 * 1024)) + " MB). You can delete it from the Downloads "
-                    + "folder if you need the space.");
-        } catch (Throwable t) {
-            Log.e(TAG, "backupInstanceZip failed (non-fatal)", t);
-            progress("Backup copy skipped: " + describe(t));
-        }
-    }
-
-    /** Bytes of the regular files under {@code dir} (links not followed); 0 when unreadable. */
-    private static long sizeOf(File dir) {
-        File[] kids = dir.listFiles();
-        if (kids == null) return dir.isFile() ? dir.length() : 0;
-        long total = 0;
-        for (File k : kids) {
-            if (java.nio.file.Files.isSymbolicLink(k.toPath())) continue;
-            total += k.isDirectory() ? sizeOf(k) : k.length();
-        }
-        return total;
-    }
-
-    /**
-     * What to call the backup archive. Valheim keeps its own version number inside compiled code, so
-     * the honest identifier is Steam's: the build id of the branch we downloaded, or the manifest id
-     * when the player pinned one by hand. "unknown" only if neither is known.
-     */
-    private String readVersionTag(File instanceDir) {
+    /** The archive name's key: Steam's build id, or the manifest when one was pinned by hand. */
+    private String versionTag(long gid) {
         if (buildId > 0) return "build" + buildId;
-        if (manifestId > 0) return "manifest" + Long.toUnsignedString(manifestId);
-        return "unknown";
+        return "manifest" + Long.toUnsignedString(gid);
+    }
+
+    /** Valheim_&lt;tag&gt;.zip, then Valheim_&lt;tag&gt;_2.zip…: a name another install of ValDroid wrote stays its own. */
+    private static File backupZip(String tag, int n) {
+        return new File(AppStorage.requireSingleton().getDownloadsDir(),
+                "Valheim_" + tag + (n > 1 ? "_" + n : "") + ".zip");
+    }
+
+    /** The archive of this build already in Downloads/ValDroid, packed in full; null when there is none. */
+    private static File findCompleteBackup(String tag, long gid) {
+        for (int n = 1; n <= 9; n++) {
+            File zip = backupZip(tag, n);
+            if (isCompleteBackup(zip, gid)) return zip;
+        }
+        return null;
+    }
+
+    /**
+     * A whole archive of this manifest: it opens (a zip cut short has no central directory, which is
+     * written last) and holds the download's done list for exactly this manifest. Only the end of the
+     * file is read, so this is quick even for several GB.
+     */
+    static boolean isCompleteBackup(File zip, long gid) {
+        if (zip == null || !zip.isFile()) return false;
+        try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(zip)) {
+            return z.getEntry(doneListName(gid)) != null;
+        } catch (java.io.IOException notWhole) {
+            return false;
+        }
+    }
+
+    private static String doneListName(long gid) {
+        return ".valdroid_complete_" + LINUX_DEPOT + "_" + Long.toUnsignedString(gid);
+    }
+
+    /**
+     * ValDroid 0.2.2 and older downloaded straight into an instance. One of those that stopped part
+     * way through, for this same manifest, becomes this build's download folder, so tapping Download after
+     * the update continues it instead of fetching those GB again.
+     */
+    private void adoptStoppedInstanceDownload(long gid, File staging) {
+        if (staging.exists()) return;
+        File[] dirs = AppStorage.requireSingleton().getInstancesDir().listFiles();
+        if (dirs == null) return;
+        for (File dir : dirs) {
+            if (!new File(dir, GameInstance.DOWNLOAD_MARKER).isFile()) continue;
+            if (!new File(dir, doneListName(gid)).isFile()) continue;
+            File parent = staging.getParentFile();
+            if (parent != null) parent.mkdirs();
+            if (!dir.renameTo(staging)) {
+                Log.w(TAG, "stopped download in " + dir + " not moved to " + staging);
+                return;
+            }
+            //noinspection ResultOfMethodCallIgnored
+            new File(staging, GameInstance.DOWNLOAD_MARKER).delete();
+            GameInstanceManager.requireSingleton().reload();
+            progress("Continuing the download that stopped in instance '" + dir.getName() + "'.");
+            return;
+        }
+    }
+
+    /**
+     * Pack the finished download into Downloads/ValDroid and delete the download folder, as RimDroid
+     * does. The archive is written as .zip.part and renamed only once it is whole, so a packing cut
+     * short (the app closed, no room) never leaves a file under the real name that the next download
+     * would take for this build. The folder goes only after the renamed archive checks out; until then
+     * it stays, and tapping Download again packs it without downloading anything.
+     */
+    private void packDownload(String tag, long gid) {
+        File zip = null, part = null;
+        try {
+            for (int n = 1; n <= 9 && zip == null; n++) {
+                File z = backupZip(tag, n);
+                File p = new File(z.getPath() + ".part");
+                // Android 11+ lets an app replace only the files in Downloads it made itself.
+                if ((!z.exists() || z.delete()) && (!p.exists() || p.delete())) { zip = z; part = p; }
+            }
+            if (zip == null) throw new java.io.IOException("no free archive name in " + backupZip(tag, 1).getParent());
+            // Several GB go into one archive here: the slowest step after the bar reached 100%,
+            // exactly where people think the app hung and close it. Say what is happening.
+            progress("Download finished. Packing the game into Downloads/ValDroid/" + zip.getName()
+                    + " (a few GB, this takes a few minutes; keep the app open)…");
+            ZipUtil.zipDir(stagingDir, part);
+            if (!part.renameTo(zip)) throw new java.io.IOException("cannot rename " + part.getName());
+            if (!isCompleteBackup(zip, gid)) throw new java.io.IOException(zip.getName() + " did not check out");
+            // Otherwise the file picker does not list it when the player adds an instance from it.
+            AppStorage.requireSingleton().publishToMediaIndex(zip, "application/zip");
+            deleteRecursive(stagingDir);
+            resultZip = zip;
+            done("Valheim downloaded and saved as " + zip.getName() + " in Downloads/ValDroid ("
+                    + (zip.length() / (1024 * 1024)) + " MB). Tap Create instance to install it.");
+        } catch (Throwable t) {
+            Log.e(TAG, "packing the download failed", t);
+            if (part != null) //noinspection ResultOfMethodCallIgnored
+                part.delete();
+            done("Download finished, but packing the archive failed: " + describe(t) + ". The download "
+                    + "is kept: free some space and tap Download again, nothing is downloaded twice.");
+        }
+    }
+
+    private static String gb(long bytes) {
+        return String.format(java.util.Locale.US, "%.1f", bytes / (1024.0 * 1024 * 1024));
     }
 
     /** Exception class + message + first useful cause/frame — getMessage() alone is often null. */

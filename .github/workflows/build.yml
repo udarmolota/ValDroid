@@ -48,9 +48,9 @@ jobs:
           sdkmanager "ndk;27.0.12077973" "cmake;3.22.1"
           echo "NDK_HOME=$ANDROID_SDK_ROOT/ndk/27.0.12077973" >> $GITHUB_ENV
 
-      # Native engine: built when the repository variable NATIVE_ENGINE is "true". Two Unity players, one
-      # per APK flavor (temporary, 2026-12; app/build.gradle): "current" carries 6000.0.85f2 for today's
-      # Valheim (unity/prepared), "legacy" 6000.0.75f1 for older versions (unity/prepared-legacy).
+      # Native engine: built when the repository variable NATIVE_ENGINE is "true". One APK, two Unity
+      # players: its own 6000.0.85f2 for today's Valheim (unity/prepared), and 6000.0.75f1 for the older
+      # versions (unity/prepared-legacy) as a player kit in its assets (PlayerKits, unity/prepared-kits).
       # Each comes straight from Unity's download server; it is unpacked and patched, and the rest is
       # generated or built from source (the bridge with Mono's C# compiler, against Input System sources
       # from Unity's package registry): tools/unity-native/prepare_unity_module.sh.
@@ -91,6 +91,13 @@ jobs:
             [ -f "$PKG" ] || curl -fL --retry 3 -o "$PKG"               "https://download.unity3d.com/download_unity/$2/MacEditorTargetInstaller/UnitySetup-Android-Support-for-Editor-$1.pkg"
             PREPARED_DIR="$GITHUB_WORKSPACE/unity/$3" PYTHON=python3 TAR=bsdtar CSC="dotnet $CSC_DLL"               MONO_API="$GITHUB_WORKSPACE/tools/unity-native/monoref/4.5"               sh tools/unity-native/prepare_unity_module.sh "$PKG"
           done
+          # The 6000.0.75f1 kit: that player's Java side with our activity compiled against it (d8), its
+          # native libraries, data files and engine assemblies (tools/unity-native/build_player_kit.sh).
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          ANDROID_JAR="$ANDROID_HOME/platforms/android-35/android.jar" \
+            D8="$ANDROID_HOME/build-tools/35.0.0/d8" JAVAC=javac \
+            sh tools/unity-native/build_player_kit.sh "$GITHUB_WORKSPACE/unity/prepared-legacy" 6000.0.75f1 \
+            "$GITHUB_WORKSPACE/unity/prepared-kits/unity_kits"
           echo "ORG_GRADLE_PROJECT_nativeEngine=true" >> "$GITHUB_ENV"
 
       - name: Grant execute permission for gradlew
@@ -99,12 +106,14 @@ jobs:
       - name: Clean
         run: ./gradlew clean
 
-      - name: Build Debug APKs
-        run: ./gradlew assembleDebug
+      # The "current" flavor only: the older player rides along as a kit. The "legacy" flavor stays in
+      # app/build.gradle for local test builds and is no longer released.
+      - name: Build Debug APK
+        run: ./gradlew assembleCurrentDebug
         env:
           ANDROID_NDK_HOME: ${{ env.NDK_HOME }}
 
-      - name: Upload Debug APKs
+      - name: Upload Debug APK
         uses: actions/upload-artifact@v4
         with:
           name: valdroid-debug-${{ steps.app_version.outputs.name }}
@@ -112,15 +121,14 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Build Release APKs
-        run: ./gradlew assembleRelease
+      - name: Build Release APK
+        run: ./gradlew assembleCurrentRelease
         env:
           ANDROID_NDK_HOME: ${{ env.NDK_HOME }}
 
       # The release key, with the lineage from the old AOSP test key, so a release installs over any
       # earlier one (Android 9+, hence rotation from SDK 28). Pull requests get no secrets: unsigned.
-      # Both flavors: valdroid-release-<version>.apk and valdroid-release-<version>-legacy.apk.
-      - name: Sign Release APKs
+      - name: Sign Release APK
         if: github.event_name != 'pull_request'
         env:
           SIGNING_KEY_BASE64: ${{ secrets.SIGNING_KEY_BASE64 }}
@@ -137,7 +145,7 @@ jobs:
           done
           rm -f "$KEY"
 
-      - name: Upload Release APKs
+      - name: Upload Release APK
         uses: actions/upload-artifact@v4
         with:
           name: valdroid-release-${{ steps.app_version.outputs.name }}

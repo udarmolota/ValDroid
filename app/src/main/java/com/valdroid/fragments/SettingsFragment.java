@@ -105,6 +105,7 @@ public class SettingsFragment extends Fragment {
         Switch swKeepBg = view.findViewById(R.id.sw_keep_running_bg);
         swKeepBg.setChecked(inst.isKeepRunningInBackground());
         swKeepBg.setOnCheckedChangeListener((btn, checked) -> inst.setKeepRunningInBackground(checked));
+        bindGyro(view);
         // Compatibility mode: box64 FP/barrier tuning (WEAKBARRIER=2 + X87DOUBLE=1) that lets the game launch
         // on devices hit by the deep "won't start / black screen" bug (Adreno 610/725, weak-Vulkan Mali).
         swCompat.setChecked(inst.isCompatibilityMode());
@@ -191,6 +192,16 @@ public class SettingsFragment extends Fragment {
                 inst.setEnvVars(s.toString().replace('\n', ' '));   // newlines → spaces (KEY=VALUE list)
             }
         });
+        // The Engine card is collapsed by default too: most players never need to change the engine.
+        final TextView engineHeader = view.findViewById(R.id.tv_engine_header);
+        final View engineContent = view.findViewById(R.id.ll_engine_content);
+        engineHeader.setOnClickListener(v -> {
+            boolean show = engineContent.getVisibility() != View.VISIBLE;
+            engineContent.setVisibility(show ? View.VISIBLE : View.GONE);
+            engineHeader.setCompoundDrawablesWithIntrinsicBounds(0, 0,
+                    show ? android.R.drawable.arrow_up_float : android.R.drawable.arrow_down_float, 0);
+        });
+
         // The Video card is collapsed by default too; the same header toggle as Advanced below.
         final TextView videoHeader = view.findViewById(R.id.tv_video_header);
         final View videoContent = view.findViewById(R.id.ll_video_content);
@@ -283,7 +294,9 @@ public class SettingsFragment extends Fragment {
                         });
                         // Advanced/debug downloader: newest public build unless a manifest id pins
                         // a specific one.
-                        new Thread(new com.valdroid.SteamDownloadSpike(u, p, name, manifestOnly, manifestIdF,
+                        // (The download goes to Downloads/ValDroid as an archive; the name is not used.)
+                        new Thread(new com.valdroid.SteamDownloadSpike(
+                                com.valdroid.SteamLogin.credentials(null, u, p, false), manifestOnly, manifestIdF,
                                 new com.valdroid.SteamDownloadSpike.Listener() {
                             @Override public java.util.concurrent.CompletableFuture<String> requestSteamGuardCode(boolean prevWrong, String email) {
                                 final java.util.concurrent.CompletableFuture<String> fut = new java.util.concurrent.CompletableFuture<>();
@@ -640,6 +653,48 @@ public class SettingsFragment extends Fragment {
                 btnGfxMinimal.setEnabled(current != InstanceSettings.GFX_MINIMAL);
             });
         }, "GfxProfileDetect").start();
+    }
+
+    /**
+     * Gyroscope aim: on/off, sensitivity, directions (controls.GyroAim). Offered only on a phone with
+     * a gyroscope; read when the game comes on screen.
+     */
+    private void bindGyro(View view) {
+        if (!com.valdroid.controls.GyroAim.available(requireContext())) {
+            view.findViewById(R.id.ll_gyro).setVisibility(View.GONE);
+            return;
+        }
+        final float min = com.valdroid.controls.GyroAim.SENSITIVITY_MIN;
+        final float max = com.valdroid.controls.GyroAim.SENSITIVITY_MAX;
+        View options = view.findViewById(R.id.ll_gyro_options);
+        Switch on = view.findViewById(R.id.sw_gyro_aim);
+        on.setChecked(inst.isGyroAim());
+        options.setVisibility(on.isChecked() ? View.VISIBLE : View.GONE);
+        on.setOnCheckedChangeListener((btn, checked) -> {
+            inst.setGyroAim(checked);
+            options.setVisibility(checked ? View.VISIBLE : View.GONE);
+        });
+        TextView label = view.findViewById(R.id.tv_gyro_sensitivity);
+        SeekBar seek = view.findViewById(R.id.sb_gyro_sensitivity);
+        seek.setMax(Math.round((max - min) * 10));   // steps of 0.1
+        float value = Math.max(min, Math.min(max, inst.getGyroSensitivity()));
+        seek.setProgress(Math.round((value - min) * 10));
+        label.setText(getString(R.string.gyro_sensitivity, value));
+        seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar s, int progress, boolean fromUser) {
+                float v = min + progress / 10f;
+                label.setText(getString(R.string.gyro_sensitivity, v));
+                if (fromUser) inst.setGyroSensitivity(v);
+            }
+            @Override public void onStartTrackingTouch(SeekBar s) {}
+            @Override public void onStopTrackingTouch(SeekBar s) {}
+        });
+        Switch invertX = view.findViewById(R.id.sw_gyro_invert_x);
+        invertX.setChecked(inst.isGyroInvertX());
+        invertX.setOnCheckedChangeListener((btn, checked) -> inst.setGyroInvertX(checked));
+        Switch invertY = view.findViewById(R.id.sw_gyro_invert_y);
+        invertY.setChecked(inst.isGyroInvertY());
+        invertY.setOnCheckedChangeListener((btn, checked) -> inst.setGyroInvertY(checked));
     }
 
     // ---- ETC2 transcode cache row ----

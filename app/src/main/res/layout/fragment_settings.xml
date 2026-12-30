@@ -29,12 +29,25 @@
           android:orientation="vertical"
           android:padding="16dp">
 
+        <!-- Collapsed by default like Video: most players never need to change the engine, and an
+             open choice invites changing it. Toggle + arrow flip wired in SettingsFragment. -->
         <TextView
+            android:id="@+id/tv_engine_header"
             style="@style/AppTheme.CardHeader"
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@string/engine_label"
-            android:layout_marginBottom="6dp" />
+            android:drawableEnd="@android:drawable/arrow_down_float"
+            android:clickable="true"
+            android:focusable="true" />
+
+        <LinearLayout
+            android:id="@+id/ll_engine_content"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:orientation="vertical"
+            android:visibility="gone">
 
         <RadioGroup
             android:id="@+id/rg_engine"
@@ -113,6 +126,7 @@
                 android:textAppearance="?attr/textAppearanceBodySmall"
                 android:alpha="0.7"
                 android:text="@string/vk_compat_hint" />
+        </LinearLayout>
         </LinearLayout>
       </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
@@ -695,6 +709,67 @@
             android:textSize="12sp"
             android:alpha="0.7"
             android:text="@string/keep_running_bg_hint" />
+
+        <!-- Gyroscope aim (controls.GyroAim): hidden on a phone without a gyroscope. -->
+        <LinearLayout
+            android:id="@+id/ll_gyro"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+          <Switch
+              android:id="@+id/sw_gyro_aim"
+              android:layout_width="match_parent"
+              android:layout_height="wrap_content"
+              android:layout_marginTop="12dp"
+              android:textSize="14sp"
+              android:text="@string/gyro_aim_label" />
+
+          <TextView
+              android:layout_width="match_parent"
+              android:layout_height="wrap_content"
+              android:layout_marginTop="4dp"
+              android:textSize="12sp"
+              android:alpha="0.7"
+              android:text="@string/gyro_aim_hint" />
+
+          <LinearLayout
+              android:id="@+id/ll_gyro_options"
+              android:layout_width="match_parent"
+              android:layout_height="wrap_content"
+              android:orientation="vertical"
+              android:visibility="gone">
+
+            <TextView
+                android:id="@+id/tv_gyro_sensitivity"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:textSize="14sp" />
+
+            <SeekBar
+                android:id="@+id/sb_gyro_sensitivity"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp" />
+
+            <Switch
+                android:id="@+id/sw_gyro_invert_x"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:textSize="14sp"
+                android:text="@string/gyro_invert_x" />
+
+            <Switch
+                android:id="@+id/sw_gyro_invert_y"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:textSize="14sp"
+                android:text="@string/gyro_invert_y" />
+          </LinearLayout>
+        </LinearLayout>
       </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 

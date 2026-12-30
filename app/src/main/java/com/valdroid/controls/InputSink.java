@@ -197,6 +197,7 @@ public final class InputSink {
      * game has warped (mouse look) back to the overlay cursor. GLFW buttons 4-8 have no X button.
      */
     public static void sendMouseButton(int button, boolean isPressed) {
+        GyroAim.get().mouseButton(button, isPressed);
         Backend be = backend;
         if (be != null) { if (button >= 0 && button <= 2) be.mouseButton(button, isPressed); return; }
         XServer xs = XServerRunner.getXServer();
@@ -233,12 +234,20 @@ public final class InputSink {
      */
     public static void sendChar(int codepoint) {}
 
+    /** The gyroscope's turn as mouse look (GyroAim), in fractions of the game rect (+ = right / down). */
+    static void sendLookDelta(float fx, float fy) {
+        Backend be = backend;
+        if (be != null) { be.mouseDelta(fx, fy); return; }
+        sendCursorDelta(fx * gameWidthPx(), fy * gameHeightPx());
+    }
+
     // ------------------------------------------------------------------ gamepad
 
     /** GLFW axis 0..3 = LX, LY, RX, RY in -1..1 (down = +y, as evdev); 4/5 = LT/RT in 0..1. */
     public static void sendJoystickAxis(int axis, float state) {
         Backend be = backend;
-        if (be != null) { be.gamepadAxis(axis, state); return; }
+        // Box64 passes the gyroscope (GyroAim) in VirtualGamepad, where a physical pad's values go too.
+        if (be != null) { be.gamepadAxis(axis, GyroAim.get().axis(axis, state)); return; }
         try {
             switch (axis) {
                 case 0: VirtualGamepad.stick(VirtualGamepad.ABS_X, state); break;
@@ -249,6 +258,21 @@ public final class InputSink {
                 case 5: VirtualGamepad.trigger(VirtualGamepad.ABS_RZ, state); break;
                 default: return;
             }
+            VirtualGamepad.sync();
+        } catch (UnsatisfiedLinkError ignored) {}
+    }
+
+    /** The right stick with the gyroscope's turn already in it (GyroAim), past its filter. */
+    static void sendRightStickRaw(float x, float y) {
+        Backend be = backend;
+        if (be != null) {
+            be.gamepadAxis(2, x);
+            be.gamepadAxis(3, y);
+            return;
+        }
+        try {
+            VirtualGamepad.stickRaw(VirtualGamepad.ABS_RX, x);
+            VirtualGamepad.stickRaw(VirtualGamepad.ABS_RY, y);
             VirtualGamepad.sync();
         } catch (UnsatisfiedLinkError ignored) {}
     }

@@ -32,6 +32,8 @@ import com.valdroid.game.NativeInput;
 public class NativeGameOverlay extends FrameLayout
         implements View.OnKeyListener, View.OnGenericMotionListener, View.OnCapturedPointerListener {
     private final InputControlsView controls;
+    private final KeyboardCatcher keyboardCatcher;
+    private final String instanceName;
     // A physical controller, as in GameActivity: its buttons and sticks drive the game's virtual gamepad
     // (VirtualGamepad routes to InputSink's backend here). NativeUnityActivity offers us its events.
     private final com.valdroid.input.GamepadHandler gamepad;
@@ -50,7 +52,7 @@ public class NativeGameOverlay extends FrameLayout
 
     public NativeGameOverlay(Context context) {
         super(context);
-        String instanceName = context instanceof Activity
+        instanceName = context instanceof Activity
                 ? ((Activity) context).getIntent().getStringExtra(NativeEngine.EXTRA_INSTANCE) : null;
         // The game's own log for "Report a bug": first, so it has as much of the start as possible.
         AppStorage storage = AppStorage.getSingleton();
@@ -73,7 +75,7 @@ public class NativeGameOverlay extends FrameLayout
         setPointerIcon(nullIcon);
         controls.setPointerIcon(nullIcon);
 
-        KeyboardCatcher keyboardCatcher = new KeyboardCatcher(context);
+        keyboardCatcher = new KeyboardCatcher(context);
         addView(keyboardCatcher, new LayoutParams(1, 1));   // 1px, invisible
         controls.setKeyboardToggleListener(keyboardCatcher::toggle);
 
@@ -151,7 +153,9 @@ public class NativeGameOverlay extends FrameLayout
             startDeviceWatch();
             ui.removeCallbacks(mouseLockTick);
             ui.post(mouseLockTick);
+            com.valdroid.controls.GyroAim.get().start(getContext(), instanceName);
         } else {
+            com.valdroid.controls.GyroAim.get().stop();
             stopHud();
             stopDeviceWatch();
             ui.removeCallbacks(mouseLockTick);
@@ -270,8 +274,11 @@ public class NativeGameOverlay extends FrameLayout
                 return true;
             case android.view.MotionEvent.ACTION_UP:
                 ui.removeCallbacks(longPressRunnable);
-                if (gestureOwned && !tapMoved && !longPressFired)
+                if (gestureOwned && !tapMoved && !longPressFired) {
                     controls.tapAt(e.getX(), e.getY(), com.valdroid.controls.GLFWBinding.MOUSE_BUTTON_LEFT);
+                    ui.removeCallbacks(tapTextFieldCheck);
+                    ui.postDelayed(tapTextFieldCheck, 250);
+                }
                 gestureOwned = false;
                 return true;
             case android.view.MotionEvent.ACTION_CANCEL:
@@ -409,8 +416,34 @@ public class NativeGameOverlay extends FrameLayout
             controls.setMouseLocked(locked);
             controls.setPhysicalMouse(!mice.isEmpty());
             logMouseState(locked, mice);
+            followTextField();
             ui.postDelayed(this, 150);
         }
+    };
+
+    // The on-screen keyboard follows the game's text fields, as on Zomdroid: it opens when a field
+    // becomes active (tapped, or a dialog activating its own field: sign text, chat, console) and a
+    // keyboard opened that way goes away once the field is done; one opened with the KB button stays
+    // until the button. The bridge reports the field (TextFieldFocus); a physical keyboard needs none.
+    private int lastTextField = -1;
+
+    private void followTextField() {
+        int now = NativeInput.textFieldState();
+        if (now == lastTextField) return;
+        if (now == 1) openKeyboardForTextField();
+        else if (now == 0 && lastTextField == 1) keyboardCatcher.textFieldDone();
+        lastTextField = now;
+    }
+
+    private void openKeyboardForTextField() {
+        if (com.valdroid.input.GamepadHandler.hasExternalKeyboard()) return;
+        keyboardCatcher.openForTextField();
+    }
+
+    // A tap on a field that is already active (the keyboard put away with Back meanwhile) changes
+    // nothing the poll sees: look again once the game has had the tap.
+    private final Runnable tapTextFieldCheck = () -> {
+        if (NativeInput.textFieldState() == 1) openKeyboardForTextField();
     };
 
     @Override public void onPointerCaptureChange(boolean hasCapture) {
@@ -439,7 +472,9 @@ public class NativeGameOverlay extends FrameLayout
     }
 
     @Override protected void onDetachedFromWindow() {
+        com.valdroid.controls.GyroAim.get().stop();
         ui.removeCallbacks(mouseLockTick);
+        ui.removeCallbacks(tapTextFieldCheck);
         stopDeviceWatch();
         if (gamepad != null) gamepad.stop();
         stopHud();
@@ -589,6 +624,8 @@ public class NativeGameOverlay extends FrameLayout
      */
     private static final class KeyboardCatcher extends View {
         private boolean accepting;
+        /** Opened for a text field of the game: put away again when the field is done. */
+        private boolean forTextField;
 
         KeyboardCatcher(Context c) {
             super(c);
@@ -600,11 +637,42 @@ public class NativeGameOverlay extends FrameLayout
         void toggle() {
             InputMethodManager imm = (InputMethodManager) getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
             if (imm == null) return;
+            forTextField = false;   // the button's keyboard stays until the button
             accepting = !accepting;
             requestFocus();
             imm.restartInput(this);
             if (accepting) imm.showSoftInput(this, InputMethodManager.SHOW_FORCED);
             else imm.hideSoftInputFromWindow(getWindowToken(), 0);
+        }
+
+        /** Up for the game's active text field; a keyboard already on screen is left as it is. */
+        void openForTextField() {
+            if (accepting && imeVisible()) return;
+            InputMethodManager imm = (InputMethodManager) getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (imm == null) return;
+            requestFocus();
+            if (!accepting) {
+                accepting = true;
+                forTextField = true;
+                imm.restartInput(this);
+            }
+            imm.showSoftInput(this, InputMethodManager.SHOW_FORCED);
+        }
+
+        /** The game's text field is done: away with a keyboard that was opened for it. */
+        void textFieldDone() {
+            if (!forTextField) return;
+            forTextField = false;
+            accepting = false;
+            InputMethodManager imm = (InputMethodManager) getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (imm == null) return;
+            imm.restartInput(this);
+            imm.hideSoftInputFromWindow(getWindowToken(), 0);
+        }
+
+        private boolean imeVisible() {
+            android.view.WindowInsets insets = getRootWindowInsets();
+            return insets != null && insets.isVisible(android.view.WindowInsets.Type.ime());
         }
 
         @Override public boolean onCheckIsTextEditor() { return accepting; }

@@ -8,8 +8,9 @@ namespace ValDroid
     // Entry point of ValDroidBridge, started by the engine through RuntimeInitializeOnLoads.json (an entry
     // the launcher adds for this assembly). Applies the launcher's graphics settings, adds the virtual
     // devices the on-screen controls drive and
-    // reports a little game state back to the overlay: rendered frames for the FPS counter, and whether
-    // the game holds the mouse (mouse look) or shows its cursor (menus), which the floating sticks use.
+    // reports a little game state back to the overlay: rendered frames for the FPS counter, whether
+    // the game holds the mouse (mouse look) or shows its cursor (menus), which the floating sticks use,
+    // and whether a text field takes typing, which opens the on-screen keyboard (TextFieldFocus).
     public static class Bridge
     {
         // Must match ValDroidGameState in il2mono/pad.c.
@@ -19,6 +20,7 @@ namespace ValDroid
             public uint frames;
             public int cursorLocked;
             public int cursorVisible;
+            public int textField;
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
@@ -36,6 +38,7 @@ namespace ValDroid
             Application.SetStackTraceLogType(LogType.Log, StackTraceLogType.None);
             Application.SetStackTraceLogType(LogType.Warning, StackTraceLogType.None);
             ApplyLauncherSettings();
+            ModTextures.Initialize();
             LowGpu.Initialize();
             NoCinematics.Initialize();
             VirtualPad.Initialize();
@@ -99,11 +102,14 @@ namespace ValDroid
             state->frames++;
             state->cursorVisible = Cursor.visible ? 1 : 0;
             state->cursorLocked = Cursor.lockState != CursorLockMode.None ? 1 : 0;
+            state->textField = TextFieldFocus.Tick() ? 1 : 0;
             LowGpu.Tick();
             NoCinematics.Tick();
             Diagnostics.Tick();
             UiClickDiag.Tick();
             MemoryLog.Tick();
+            ModTextures.Tick();
+            TextureDiag.Tick();
             HudScale.Tick();
             ConsoleInput.Tick();
         }

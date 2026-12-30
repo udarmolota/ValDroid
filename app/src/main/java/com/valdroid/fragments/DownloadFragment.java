@@ -34,7 +34,8 @@ import java.util.concurrent.CompletableFuture;
 /**
  * "Download game (Steam)" screen — front-end for the in-app Steam downloader (SteamDownloadSpike).
  * One page, two tabs sharing the Steam login + console log:
- *   • Game — downloads the newest public build of Valheim into instances/&lt;name&gt; (launchable).
+ *   • Game — downloads a build of Valheim into Downloads/ValDroid/Valheim_&lt;build&gt;.zip (none if that
+ *     archive is already there); "Create instance" installs an instance from such an archive.
  *   • Mods — Workshop (anonymous) — coming soon.
  * Shares the optional saved Steam session with Steam Cloud.
  */
@@ -42,31 +43,15 @@ public class DownloadFragment extends Fragment implements SteamDownloadState.Vie
 
     private final Handler mainH = new Handler(Looper.getMainLooper());
 
-    private EditText etInstance, etManifest, etModsIds, etModsBrowserId;
+    private EditText etManifest, etModsIds, etModsBrowserId;
     private SteamLoginPanel steamLogin;
     /** Download the build known to run on ValDroid (ticked by default) instead of Steam's newest. */
     private CheckBox cbKnownGood;
-    private Button btnStart, btnModsStart, btnModsBrowser, btnCancel;
+    private Button btnStart, btnModsStart, btnModsBrowser, btnCancel, btnCreateInstance;
     private ProgressBar progress;
     private TextView tvStatus;
     private View blockLogin, sectionGame, sectionMods, sectionModsBrowser, tvLoginNote, btnInstallContent;
     private android.content.Context appCtx;   // for the keep-alive service (valid even if detached)
-
-    /** Instance name to resume (from the instance card's Resume download button). */
-    public static final String ARG_INSTANCE = "instance";
-
-    /** The first instance whose Steam download stopped before it finished, or null. */
-    @Nullable
-    private static String stoppedDownload() {
-        com.valdroid.SteamDownloadState st = com.valdroid.SteamDownloadState.get();
-        com.valdroid.game.GameInstanceManager m = com.valdroid.game.GameInstanceManager.requireSingleton();
-        m.reload();
-        for (com.valdroid.game.GameInstance gi : m.getInstances()) {
-            if (st.isDownloading() && gi.getName().equals(st.getAdviseInstance())) continue;
-            if (gi.downloadMarker().isFile() && !gi.isComplete()) return gi.getName();
-        }
-        return null;
-    }
 
     @Override
     public View onCreateView(LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {
@@ -77,23 +62,6 @@ public class DownloadFragment extends Fragment implements SteamDownloadState.Vie
     public void onViewCreated(@NonNull View v, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(v, savedInstanceState);
         appCtx = requireContext().getApplicationContext();
-        etInstance = v.findViewById(R.id.et_dl_instance);
-        // Pre-fill the same default the ZIP-install screen uses ("Valheim", or "Valheim-2"…), so the
-        // field is never left blank. The download lands directly in instances/<name>, and re-running a
-        // download with the SAME name resumes it — so the name is worth showing, not guessing.
-        // A stopped download comes first (the card's Resume button names it; otherwise the first one
-        // found), so a new download does not start from zero beside it under a fresh name.
-        if (etInstance.getText().length() == 0) {
-            String resume = getArguments() != null ? getArguments().getString(ARG_INSTANCE) : null;
-            if (resume == null) resume = stoppedDownload();
-            etInstance.setText(resume != null ? resume : com.valdroid.AppStorage.freeDefaultInstanceName());
-            if (resume != null) {
-                View til = (View) etInstance.getParent().getParent();
-                if (til instanceof com.google.android.material.textfield.TextInputLayout)
-                    ((com.google.android.material.textfield.TextInputLayout) til)
-                            .setHelperText(getString(R.string.download_resume_note, resume));
-            }
-        }
         steamLogin = new SteamLoginPanel(v);
         etManifest = v.findViewById(R.id.et_dl_manifest);
         cbKnownGood = v.findViewById(R.id.cb_dl_known_good);
@@ -112,6 +80,8 @@ public class DownloadFragment extends Fragment implements SteamDownloadState.Vie
 
         btnInstallContent = v.findViewById(R.id.btn_install_content);
         btnCancel = v.findViewById(R.id.btn_dl_cancel);
+        btnCreateInstance = v.findViewById(R.id.btn_dl_create_instance);
+        btnCreateInstance.setOnClickListener(view -> createInstance());
         tvStatus.setMovementMethod(new ScrollingMovementMethod());   // make the log area scrollable
         btnStart.setOnClickListener(view -> startGame());
         btnModsStart.setOnClickListener(view -> startMods());
@@ -152,6 +122,7 @@ public class DownloadFragment extends Fragment implements SteamDownloadState.Vie
         boolean busy = st.isDownloading();
         setControlsEnabled(!busy);
         btnCancel.setVisibility(busy ? View.VISIBLE : View.GONE);
+        refreshCreateInstance();
         if (busy) {
             progress.setVisibility(View.VISIBLE);
             if (st.isIndeterminate() || st.getPercent() < 0) {
@@ -181,8 +152,9 @@ public class DownloadFragment extends Fragment implements SteamDownloadState.Vie
     // ---- Game ----
     private void startGame() {
         if (SteamDownloadState.get().isDownloading()) return;
-        final String name = text(etInstance);
-        if (name.isEmpty()) { etInstance.setError(getString(R.string.error_name_required)); return; }
+        // The game is packed into the public Download folder, and a build already there is looked
+        // up there: All-files access on Android 11+.
+        if (!ensureAllFilesAccess(R.string.download_storage_game)) return;
         SteamLogin login = steamLogin.takeLogin();
         if (login == null) return;
 
@@ -194,12 +166,12 @@ public class DownloadFragment extends Fragment implements SteamDownloadState.Vie
 
         SteamDownloadState st = SteamDownloadState.get();
         // A manifest typed by hand wins; otherwise the box picks the build known to run on ValDroid.
-        SteamDownloadSpike dl = new SteamDownloadSpike(login, name,
-                /* manifestOnly */ false, manifestId, st).knownGoodBuild(cbKnownGood != null && cbKnownGood.isChecked());
+        SteamDownloadSpike dl = new SteamDownloadSpike(login, /* manifestOnly */ false, manifestId, st)
+                .knownGoodBuild(cbKnownGood != null && cbKnownGood.isChecked());
         // The backup archive is packed after the bar hits 100%, and that step is long enough that
         // people close the app thinking it hung. Say so before they start waiting.
         st.onProgress(getString(R.string.download_backup_note));
-        st.begin(appCtx, name);          // adviseInstance = name → auto-set GPU driver on success
+        st.begin(appCtx, null);          // no instance yet: the install from the archive sets the driver
         st.setActive(dl);
         beginUi();
         new Thread(dl, "rd-download").start();
@@ -222,17 +194,7 @@ public class DownloadFragment extends Fragment implements SteamDownloadState.Vie
         }
 
         // Mods zip into the public /Download folder → needs All-files access on Android 11+.
-        if (!StorageAccess.hasAllFilesAccess()) {
-            new com.google.android.material.dialog.MaterialAlertDialogBuilder(requireActivity())
-                    .setTitle("Storage access needed")
-                    .setMessage("Mods are saved as zips into the public Download folder so you can see, "
-                            + "share and reuse them. Please grant \"All files access\" to ValDroid, "
-                            + "then tap Download again.")
-                    .setPositiveButton("Grant", (d, w) -> StorageAccess.requestAllFilesAccess(requireActivity()))
-                    .setNegativeButton("Cancel", null)
-                    .show();
-            return;
-        }
+        if (!ensureAllFilesAccess(R.string.download_storage_mods)) return;
 
         SteamDownloadState st = SteamDownloadState.get();
         SteamAnonModDownloader dl = new SteamAnonModDownloader(ids, st);
@@ -312,9 +274,73 @@ public class DownloadFragment extends Fragment implements SteamDownloadState.Vie
     }
 
     // ---- shared ----
+
+    /** True with All-files access; otherwise explains why ({@code why}) and offers the setting. */
+    private boolean ensureAllFilesAccess(int why) {
+        if (StorageAccess.hasAllFilesAccess()) return true;
+        new com.google.android.material.dialog.MaterialAlertDialogBuilder(requireActivity())
+                .setTitle(R.string.download_storage_title)
+                .setMessage(why)
+                .setPositiveButton(R.string.download_storage_grant,
+                        (d, w) -> StorageAccess.requestAllFilesAccess(requireActivity()))
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+        return false;
+    }
+
+    /**
+     * Valheim archives in Downloads/ValDroid, newest first: the ones the downloader makes
+     * (Valheim_build&lt;id&gt;.zip, Valheim_manifest&lt;id&gt;.zip) and any other Valheim*.zip put there. One
+     * still being packed (.zip.part) is not a .zip yet.
+     */
+    private static List<java.io.File> gameArchives() {
+        List<java.io.File> out = new ArrayList<>();
+        java.io.File[] files = com.valdroid.AppStorage.requireSingleton().getDownloadsDir().listFiles();
+        if (files == null) return out;
+        for (java.io.File f : files) {
+            String n = f.getName().toLowerCase(java.util.Locale.ROOT);
+            if (f.isFile() && n.startsWith("valheim") && n.endsWith(".zip")) out.add(f);
+        }
+        out.sort((a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+        return out;
+    }
+
+    /** "Create instance" is there whenever an archive is, as on Zomdroid, also after a restart. */
+    private void refreshCreateInstance() {
+        if (btnCreateInstance == null) return;
+        boolean show = !SteamDownloadState.get().isDownloading() && !gameArchives().isEmpty();
+        btnCreateInstance.setVisibility(show ? View.VISIBLE : View.GONE);
+    }
+
+    /** The install screen with an archive already chosen; with several, which one first. */
+    private void createInstance() {
+        List<java.io.File> zips = gameArchives();
+        if (zips.isEmpty()) { refreshCreateInstance(); return; }
+        if (zips.size() == 1) { openInstall(zips.get(0)); return; }
+        String[] names = new String[zips.size()];
+        for (int i = 0; i < names.length; i++) {
+            java.io.File z = zips.get(i);
+            names[i] = getString(R.string.download_archive_item, z.getName(), z.length() / (1024 * 1024));
+        }
+        new com.google.android.material.dialog.MaterialAlertDialogBuilder(requireActivity())
+                .setTitle(R.string.download_pick_archive)
+                .setItems(names, (d, which) -> openInstall(zips.get(which)))
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void openInstall(java.io.File zip) {
+        if (!isAdded() || getView() == null) return;
+        Bundle b = new Bundle();
+        b.putString(NewInstanceFragment.ARG_PRESELECTED_FILE, zip.getAbsolutePath());
+        androidx.navigation.Navigation.findNavController(requireView())
+                .navigate(R.id.action_install_instance, b);
+    }
+
     private void beginUi() {
         setControlsEnabled(false);
         btnCancel.setVisibility(View.VISIBLE);
+        if (btnCreateInstance != null) btnCreateInstance.setVisibility(View.GONE);
         progress.setVisibility(View.VISIBLE);
         progress.setIndeterminate(true);   // until the first real percent arrives
         tvStatus.setText("");              // SteamDownloadState already cleared its log buffer in begin()
@@ -325,7 +351,6 @@ public class DownloadFragment extends Fragment implements SteamDownloadState.Vie
         if (btnStart != null) btnStart.setEnabled(enabled);
         if (btnModsStart != null) btnModsStart.setEnabled(enabled);
         if (btnModsBrowser != null) btnModsBrowser.setEnabled(enabled);
-        if (etInstance != null) etInstance.setEnabled(enabled);
         if (steamLogin != null) steamLogin.setEnabled(enabled);
         if (etManifest != null) etManifest.setEnabled(enabled);
         if (cbKnownGood != null) cbKnownGood.setEnabled(enabled);
@@ -354,6 +379,7 @@ public class DownloadFragment extends Fragment implements SteamDownloadState.Vie
         setControlsEnabled(true);
         if (progress != null) progress.setVisibility(View.GONE);
         if (btnCancel != null) btnCancel.setVisibility(View.GONE);
+        refreshCreateInstance();
         if (isAdded()) {
             Toast.makeText(requireContext().getApplicationContext(), message, Toast.LENGTH_LONG).show();
         }

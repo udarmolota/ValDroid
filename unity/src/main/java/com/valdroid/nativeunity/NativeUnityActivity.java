@@ -56,6 +56,7 @@ public class NativeUnityActivity extends Activity
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         setContentView(root);
         player.requestFocus();
+        bindInput();
         overlay = createOverlay(getIntent().getStringExtra(EXTRA_OVERLAY));
         if (overlay != null) {
             root.addView(overlay, new FrameLayout.LayoutParams(
@@ -84,6 +85,27 @@ public class NativeUnityActivity extends Activity
     // sticks are offered to it first (View.OnKeyListener / OnGenericMotionListener), because the game's
     // Input System, built for Linux, has no Android controller support.
     private View overlay;
+
+    /** The launcher's input class (com.valdroid.game.NativeInput), bound to il2mono by name. */
+    private static final String INPUT_CLASS = "com.valdroid.game.NativeInput";
+
+    private static native boolean nativeBindInput(Class<?> target);
+
+    /**
+     * Points the launcher's NativeInput at the il2mono the player runs (il2mono's nativeBindInput). The
+     * library is loaded through this activity's class loader, which finds the instance the player already
+     * has; NativeInput's own loader may be another one (a player kit), with a namespace of its own.
+     */
+    private void bindInput() {
+        try {
+            Class<?> input = Class.forName(INPUT_CLASS, false, getClassLoader());
+            System.loadLibrary("il2cpp");
+            boolean ok = nativeBindInput(input);
+            android.util.Log.i("NativeUnity", "input bound to il2mono: " + ok);
+        } catch (Throwable t) {
+            android.util.Log.e("NativeUnity", "input not bound", t);
+        }
+    }
 
     private View createOverlay(String className) {
         if (className == null) return null;
@@ -139,6 +161,32 @@ public class NativeUnityActivity extends Activity
         if (archive != null && new java.io.File(archive).isFile()) return archive;
         return super.getPackageCodePath();
     }
+
+    // From a player kit (the app's PlayerKitComponentFactory) this activity and Unity's classes come from
+    // the kit's class loader, while the Context would hand out the APK's, which holds the APK's own,
+    // other, Unity classes. Whatever Unity looks up through the Context must come from the kit too. For
+    // the APK's own player both are the same loader.
+    @Override public ClassLoader getClassLoader() { return NativeUnityActivity.class.getClassLoader(); }
+
+    // Unity loads its libraries by full path from this Context's nativeLibraryDir (System.load of
+    // libmain.so, then libmain dlopens libunity.so beside it), not through the class loader's library
+    // path. From a kit that folder is the kit's lib/, where the app's PlayerKits also links the APK's
+    // own libraries (il2mono and the rest) that Unity looks for in the same place.
+    private android.content.pm.ApplicationInfo kitInfo;
+
+    @Override public android.content.pm.ApplicationInfo getApplicationInfo() {
+        android.content.pm.ApplicationInfo info = super.getApplicationInfo();
+        if (kitInfo != null) return kitInfo;
+        Intent intent = getIntent();
+        String kit = intent != null ? intent.getStringExtra(EXTRA_PLAYER_KIT) : null;
+        if (kit == null || info == null) return info;
+        kitInfo = new android.content.pm.ApplicationInfo(info);
+        kitInfo.nativeLibraryDir = new java.io.File(kit, "lib").getAbsolutePath();
+        return kitInfo;
+    }
+
+    /** Intent extra (the app's game.PlayerKits.EXTRA_KIT): the player kit this activity came from. */
+    public static final String EXTRA_PLAYER_KIT = "valdroid.playerKit";
 
     // Desktop games never ask for this; il2mono also maps Screen.sleepTimeout to NeverSleep.
     private void keepScreenOn() {

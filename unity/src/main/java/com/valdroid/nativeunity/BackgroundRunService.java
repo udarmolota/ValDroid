@@ -24,7 +24,9 @@ public class BackgroundRunService extends Service {
     private static final int ID = 7301;
     private PowerManager.WakeLock wakeLock;
 
-    static void start(Context ctx, String text) {
+    // Public: from a player kit (the app's PlayerKitComponentFactory) NativeUnityActivity comes from
+    // another class loader than this service, and the runtime then counts them as different packages.
+    public static void start(Context ctx, String text) {
         Intent i = new Intent(ctx, BackgroundRunService.class).putExtra(EXTRA_TEXT, text);
         try {
             ctx.startForegroundService(i);
@@ -33,7 +35,7 @@ public class BackgroundRunService extends Service {
         }
     }
 
-    static void stop(Context ctx) {
+    public static void stop(Context ctx) {
         ctx.stopService(new Intent(ctx, BackgroundRunService.class));
     }
 

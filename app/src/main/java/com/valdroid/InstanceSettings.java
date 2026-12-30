@@ -124,6 +124,40 @@ public class InstanceSettings {
         p.edit().putBoolean(pfx + "keep_running_bg", v).apply();
     }
 
+    // --- Gyroscope aim (controls.GyroAim): while Attack is held, turning the phone turns the camera.
+    // Off by default; read when the game comes on screen. ---
+    public boolean isGyroAim() {
+        return p.getBoolean(pfx + "gyro_aim", false);
+    }
+
+    public void setGyroAim(boolean v) {
+        p.edit().putBoolean(pfx + "gyro_aim", v).apply();
+    }
+
+    public float getGyroSensitivity() {
+        return p.getFloat(pfx + "gyro_sensitivity", com.valdroid.controls.GyroAim.SENSITIVITY_DEFAULT);
+    }
+
+    public void setGyroSensitivity(float v) {
+        p.edit().putFloat(pfx + "gyro_sensitivity", v).apply();
+    }
+
+    public boolean isGyroInvertX() {
+        return p.getBoolean(pfx + "gyro_invert_x", false);
+    }
+
+    public void setGyroInvertX(boolean v) {
+        p.edit().putBoolean(pfx + "gyro_invert_x", v).apply();
+    }
+
+    public boolean isGyroInvertY() {
+        return p.getBoolean(pfx + "gyro_invert_y", false);
+    }
+
+    public void setGyroInvertY(boolean v) {
+        p.edit().putBoolean(pfx + "gyro_invert_y", v).apply();
+    }
+
     // --- A fixed monitor resolution instead of filling the screen, letterboxed with black margins.
     // Asked for by players coming from PC emulators, who wanted 720p specifically. Both modes keep
     // 720 lines (our readability floor) and differ only in shape: 16:9 suits ordinary phones, 4:3

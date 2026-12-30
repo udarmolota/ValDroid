@@ -21,8 +21,8 @@ emulation. The box64 engine that ValDroid started with is still there as a fallb
 
 > [!WARNING]
 > **ValDroid is in beta.** It plays well on the phones we and our testers have, but not every phone
-> has been seen yet, and the native engine is still marked experimental in the app. Back up your
-> saves before you play (the drawer has **Import / export saves** for that).
+> has been seen yet. Back up your saves before you play (the drawer has **Import / export saves**
+> for that).
 
 ## Download only from GitHub
 
@@ -56,18 +56,20 @@ original.
 - ✔️ **On-screen controls with a full editor**: buttons (with styles and your own pictures), sticks,
   d-pad, touchpad, scroll bar and a radial menu. Two ready-made layouts — gamepad (the default) and
   keyboard with touchpad — mouse look with the touchpad or a physical mouse, and camera turning on the
-  combat buttons. Physical gamepads and keyboards work too; a keyboard hides the on-screen controls.
-- ✔️ **Icon packs**: pictures for all on-screen buttons at once. Two built-in packs (*ValDroid Viking*
-  and *Figures by jurises99*) and your own zips.
-- ✔️ **Steam inside the app**\*: download the game, and move saves between your phone and PC through
-  Steam Cloud
+  combat buttons. Gyroscope aim while drawing a bow, and a tap on a text field in the game opens the
+  Android keyboard. Physical gamepads and keyboards work too; a keyboard hides the on-screen controls.
+- ✔️ **Icon packs**: pictures for all on-screen buttons at once. Three built-in packs (*ValDroid
+  Viking*, *RimDroid* and *Figures by jurises99*) and your own zips.
+- ✔️ **Steam inside the app**\*: download the game (it is kept as an archive in Downloads/ValDroid,
+  so a version is never downloaded twice), and move saves between your phone and PC through Steam Cloud
 - ✔️ **Online through crossplay** (native engine): join servers and friends' worlds with crossplay on,
   by IP or invite code, or host your world from the phone. Steam-only servers can't be reached
 - ✔️ **Steam achievements** (native engine): earned on the phone, added to your Steam account at the
   next sign-in, with a "My achievements" list in the app
 - ✔️ **Steam playtime** (native engine): ValDroid stays signed in to Steam while you play, so Steam
   counts your hours in Valheim
-- ✔️ **Mods (experimental)**: BepInEx is built in; install mods from a `.zip` and switch them on and off
+- ✔️ **Mods**: BepInEx is built in; install mods from a `.zip` and switch them on and off.
+  Big textures that mods load follow the game's texture quality, so they take less memory
 - ✔️ **Graphics presets** (Low, Very low and Minimal), written into the game once, before it starts
 - ✔️ **Frame-rate modes** (Economy ~30, Balanced ~40, Smooth ~60, or no limit), plus an on-screen
   performance bar with FPS, CPU, RAM, power and temperature
@@ -89,8 +91,7 @@ A few honest notes so expectations land right:
   Content mods with many models and textures (armor, weapons, creatures) also take a lot of memory.
 - **Online works through crossplay** on the native engine. Steam-only servers can't be reached, and
   hosting a dedicated server from the phone isn't supported.
-- **Mods are experimental.** BepInEx is built in and many mods work, but not all of them. On the native
-  engine, mods that bring their own x86 libraries (`.so` files) cannot load.
+- **Mods:** BepInEx is built in and many mods work, but not all of them. On the native engine, mods that bring their own x86 libraries (`.so` files) cannot load.
 - **Valheim is demanding.** On the native engine the GPU is usually the limit: a base full of fires
   and torches is heavy, open meadows are light. On the box64 engine the CPU is the limit instead.
 - **Phones get hot.** With no frame limit a phone runs flat out and throttles after a while. A
@@ -122,9 +123,9 @@ again.
   Mali-G615 (Dimensity 8300) needs a workaround that the launcher applies by itself; if on another
   phone the picture freezes on the logo or in the menu while the game goes on, set
   **Vulkan compatibility** (card Engine) to **On**. Weaker Mali GPUs start on the Minimal preset.
-- **PowerVR (Google Tensor G5 and later):** problems with the latest Valheim (1.0.32). Its newer Unity
-  engine crashes while loading, and on emulation with MobileGlues the game can freeze after a few
-  minutes. On a PowerVR phone, stay on **ValDroid Legacy** with Valheim 1.0.21, which runs well there.
+- **PowerVR (Google Tensor G5 and later):** crossplay may not connect: on the PowerVR phone we
+  tested, a hosted world never went online and joining a server timed out. Zink crashes while the
+  game loads.
 - **Other GPUs** (for example Xclipse in recent Exynos chips) are untested.
 
 ## System requirements
@@ -134,7 +135,7 @@ again.
 | **Android** | 11 or newer, ARM64 | — |
 | **GPU** | Adreno 650 or newer (Snapdragon 865 and later), or Mali-G57 or newer | A recent flagship GPU (Adreno 8xx, Mali-G720 / Immortalis and newer) |
 | **RAM** | 8 GB | 12 GB or more |
-| **Storage** | About 6 GB free (the game is ~4 GB, plus space to unpack it) | More if you use mods or keep game backups |
+| **Storage** | About 8 GB free (the game is ~4 GB, and its archive in Downloads/ValDroid as much again) | More if you use mods or keep several game versions |
 | **Game** | A copy of Valheim you own | — |
 
 Older and mid-range Adreno 6xx chips (for example the Adreno 618 in the Snapdragon 720G/730G/732G)
@@ -157,8 +158,8 @@ The closer to a current flagship, the better the experience.
 
 Valheim officially ships for x86_64 only. ValDroid runs it on ARM64 in one of two ways:
 
-- **Native engine:** Unity's own Android player (the same engine version the game was built with)
-  loads the game's data, and the game's C# code runs on a native ARM64 build of Unity's Mono through
+- **Native engine:** Unity's own Android player, of the engine version the game was built with (the
+  APK carries two: one for today's Valheim, one for older versions), loads the game's data, and the game's C# code runs on a native ARM64 build of Unity's Mono through
   *il2mono*, ValDroid's bridge between the player and the Mono runtime. Nothing is emulated. A small
   managed bridge inside the game drives the on-screen controls and applies the launcher's settings; a
   Vulkan shim between the engine and the driver takes care of the phones that need it.
@@ -172,7 +173,9 @@ Valheim officially ships for x86_64 only. ValDroid runs it on ARM64 in one of tw
 - `box64/` is our own fork of box64, built into the app from this repository
 - The native engine module (`unity/`) is built when `NATIVE_ENGINE` is set: the Unity Android player
   is downloaded from Unity's servers at build time (it is not stored in this repository) and
-  patched by `tools/unity-native/`; the managed bridge is compiled by `tools/unity-native/build_bridge.sh`
+  patched by `tools/unity-native/`; the managed bridge is compiled by `tools/unity-native/build_bridge.sh`,
+  and the player for older game versions is packed into the APK as a player kit by
+  `tools/unity-native/build_player_kit.sh`
 - `libmobileglues.so` ships unmodified from [MobileGlues](https://github.com/MobileGL-Dev/MobileGlues)
   in the bundled libraries
 
@@ -208,6 +211,7 @@ and send. The logs are attached for you.
   Steam sign-in, downloads and Steam Cloud
 - [liblinkernsbypass](https://github.com/bylaws/liblinkernsbypass): Android linker namespace access
 - *Figures by jurises99*: an icon pack contributed by jurises99
+- *RimDroid*: the icon pack drawn for RimDroid (CC0)
 - [RimDroid](https://github.com/udarmolota/RimDroid) and [Zomdroid](https://github.com/udarmolota/zomdroid):
   the launchers ValDroid grew out of
 

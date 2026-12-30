@@ -4,11 +4,16 @@ namespace ValDroid
 {
     // VALDROID_LOW_GPU=1 (the instance's environment field, a test switch for weak Mali GPUs): engine
     // quality settings below what Valheim's own lowest graphics offer. Realtime shadows off, no per-pixel
-    // lights, distant objects simplified sooner. Valheim sets quality settings itself (on start and when
-    // its graphics options change), so they are checked again every second and put back when changed.
+    // lights, and the level of detail capped at the game's own lowest. Valheim sets quality settings itself
+    // (on start and when its graphics options change), so they are checked again every second and put
+    // back when changed.
     internal static class LowGpu
     {
-        const float LodBias = 0.5f;
+        // The game's lowest level of detail (its LodBias setting 0..3 gives 1, 1.5, 2, 5). It was 0.5,
+        // half of that: objects vanished twice as close, and the world around the player was empty past
+        // a few metres, with things popping up at every step (2026-12-30). Unity hides an object by its
+        // size on screen, so big ones (trees, rocks, buildings) still go much farther than small ones.
+        const float LodBias = 1f;
         static bool s_On;
         static float s_Next;
         static int s_Restored;

@@ -121,6 +121,15 @@ public class AppStorage {
      * acceptable. DepotDownloader writes raw file paths (staging + many files), which MediaStore
      * can't model — hence the broad permission rather than the MediaStore Downloads API.
      */
+    /**
+     * App-private folder a Steam download of one build is made in (SteamDownloadSpike), keyed by its
+     * archive tag (build&lt;id&gt; / manifest&lt;id&gt;) so stopping and starting again continues it. Deleted
+     * once the build is packed into Downloads/ValDroid.
+     */
+    public File getGameDownloadDir(String tag) {
+        return new File(new File(HOME_DIR_PATH, "game_download"), tag);
+    }
+
     public File getDownloadsDir() {
         return new File(android.os.Environment.getExternalStoragePublicDirectory(
                 android.os.Environment.DIRECTORY_DOWNLOADS), "ValDroid");
