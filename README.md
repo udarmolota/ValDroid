@@ -19,10 +19,8 @@ emulation. The box64 engine that ValDroid started with is still there as a fallb
 > ValDroid works best with **Valheim 1.0.15 or newer**. Older builds may show problems that are
 > already fixed on the current version.
 
-> [!WARNING]
-> **ValDroid is in beta.** It plays well on the phones we and our testers have, but not every phone
-> has been seen yet. Back up your saves before you play (the drawer has **Import / export saves**
-> for that).
+> [!NOTE]
+> Back up your saves before you play (the drawer has **Import / export saves** for that).
 
 ## Download only from GitHub
 
